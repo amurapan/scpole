@@ -1,0 +1,71 @@
+name: Build applications
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            command: dist:linux
+            name: linux
+          - os: windows-latest
+            command: dist:win
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.command }}
+      - if: runner.os == 'Windows'
+        env:
+          ELECTRON_PATH: ${{ github.workspace }}/release/win-unpacked/Pole.exe
+          POLE_PACKAGED: "1"
+        run: node scripts/smoke-electron.mjs
+      - if: runner.os == 'Linux'
+        env:
+          ELECTRON_PATH: ${{ github.workspace }}/release/linux-unpacked/pole-music
+          POLE_PACKAGED: "1"
+        run: xvfb-run -a node scripts/smoke-electron.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pole-${{ matrix.name }}
+          path: |
+            release/*.tar.gz
+            release/*.zip
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm ci
+      - run: npm run native:sync
+      - run: chmod +x android/gradlew && cd android && ./gradlew assembleDebug --no-daemon
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            ANDROID_SERIAL=emulator-5554 node tests/native/android.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pole-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk

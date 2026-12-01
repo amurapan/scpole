@@ -1,0 +1,1554 @@
+import { useEffect, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import {
+  House,
+  Search,
+  Library,
+  Heart,
+  Download,
+  Plus,
+  Settings as SettingsIcon,
+  ArrowUpRight,
+  ArrowRight,
+  Play,
+  Music2,
+  AudioLines,
+  Link as LinkIcon,
+  Upload,
+  FolderOpen,
+  X,
+  Check,
+  RefreshCw,
+  Disc3,
+  Users,
+  ChevronLeft,
+  Headphones,
+  ListMusic,
+  Cloud,
+  WifiOff,
+  Pencil,
+  Trash2,
+  LoaderCircle,
+} from "lucide-react";
+import { db, createPlaylist, deleteTrack, saveTrack } from "./core/db";
+import {
+  type Track,
+  type Playlist,
+  formatCount,
+  normalizeProviderUrl,
+  sourceNames,
+} from "./core/model";
+import { importFiles } from "./core/import";
+import {
+  playQueue,
+  usePlayer,
+  togglePlay,
+  next,
+  previous,
+  seek,
+  removeTrackFromQueue,
+  applyEqualizer,
+  restoreNativePlayer,
+} from "./core/player";
+import { useSettings } from "./core/settings";
+import {
+  searchRemote,
+  resolveLink,
+  syncLibrary,
+  downloadTrack,
+} from "./core/api";
+import { useUI, task, notify, report } from "./core/ui";
+import { Cover, Modal, Empty, Spinner } from "./components/common";
+import { TrackList, type TrackAction } from "./components/TrackList";
+import { Player } from "./components/Player";
+import { PersonalMixes } from "./components/PersonalMixes";
+import { useAutoSync } from "./core/auto-sync";
+import { Settings, Equalizer } from "./components/Settings";
+type View =
+  | "home"
+  | "search"
+  | "library"
+  | "favorites"
+  | "offline"
+  | "settings"
+  | `playlist:${string}`;
+type Dialog =
+  | { type: "create"; track?: Track }
+  | { type: "link" }
+  | { type: "playlist" | "edit" | "delete"; track: Track }
+  | { type: "rename"; playlist: Playlist }
+  | { type: "deletePlaylist"; playlist: Playlist }
+  | { type: "eq" }
+  | null;
+const moods = [
+  {
+    name: "Вне алгоритмов",
+    tag: "underground indie experimental music",
+    className: "mood-olive",
+    description: "Независимые. Непохожие.",
+  },
+  {
+    name: "Глубже в электронику",
+    tag: "deep electronic ambient mix",
+    className: "mood-purple",
+    description: "Текстуры, ритмы, пространства.",
+  },
+  {
+    name: "Замедлиться",
+    tag: "ambient downtempo chill",
+    className: "mood-brown",
+    description: "Пусть всё подождёт.",
+  },
+  {
+    name: "Живой звук",
+    tag: "live session alternative music",
+    className: "mood-blue",
+    description: "Слышно каждую деталь.",
+  },
+];
+export default function App() {
+  useAutoSync();
+  const [view, setView] = useState<View>("home");
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState<"library" | "youtube" | "soundcloud">(
+    "library",
+  );
+  const [results, setResults] = useState<Track[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [name, setName] = useState("");
+  const [link, setLink] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [importing, setImporting] = useState("");
+  const [sort, setSort] = useState("recent");
+  const [tab, setTab] = useState<"tracks" | "albums" | "artists" | "playlists">(
+    "tracks",
+  );
+  const [group, setGroup] = useState<{
+    kind: "album" | "artist";
+    value: string;
+  } | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [syncing, setSyncing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [edit, setEdit] = useState({
+    title: "",
+    artist: "",
+    album: "",
+    genre: "",
+  });
+  const fileInput = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const searchVersion = useRef(0);
+  const prefs = useSettings();
+  const toast = useUI();
+  const allTracks = useLiveQuery(() => db.tracks.toArray(), []) || [];
+  const tracks = allTracks.filter((t) => !t.deleted);
+  const playlists = (useLiveQuery(() => db.playlists.toArray(), []) || [])
+    .filter((p) => !p.deleted)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const offlineIds = new Set(
+    useLiveQuery(() => db.media.toCollection().primaryKeys(), []) || [],
+  );
+  const history =
+    useLiveQuery(
+      () => db.history.orderBy("playedAt").reverse().limit(2000).toArray(),
+      [],
+    ) || [];
+  const recent = [...new Set(history.map((h) => h.trackId))]
+    .map((id) => tracks.find((t) => t.id === id))
+    .filter((t): t is Track => !!t)
+    .slice(0, 6);
+  const likes = tracks.filter((t) => t.liked);
+  const nav = (v: View) => {
+    setView(v);
+    setGroup(null);
+    setQuery("");
+    setSearchError("");
+    window.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    document.documentElement.dataset.theme = prefs.theme;
+  }, [prefs.theme]);
+  useEffect(() => {
+    const handler = () => setOnline(navigator.onLine);
+    window.addEventListener("online", handler);
+    window.addEventListener("offline", handler);
+    return () => {
+      window.removeEventListener("online", handler);
+      window.removeEventListener("offline", handler);
+    };
+  }, []);
+  useEffect(() => {
+    const keyboard = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (
+        el.matches("input,textarea,select") ||
+        el.isContentEditable ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
+      if (e.key === " ") {
+        e.preventDefault();
+        task(togglePlay);
+      }
+      if (e.key === "/") {
+        e.preventDefault();
+        setView("search");
+        searchInput.current?.focus();
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        e.ctrlKey ? task(next) : seek(usePlayer.getState().position + 10);
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.ctrlKey ? task(previous) : seek(usePlayer.getState().position - 10);
+      }
+      if (e.key === "Escape")
+        usePlayer.getState().set({ queueOpen: false, expanded: false });
+    };
+    document.addEventListener("keydown", keyboard);
+    return () => document.removeEventListener("keydown", keyboard);
+  }, []);
+  useEffect(() => {
+    const desktop = (
+      window as unknown as {
+        poleDesktop?: {
+          bootstrap: () => Promise<{ serverUrl: string; token: string }>;
+        };
+      }
+    ).poleDesktop;
+    if (desktop)
+      desktop
+        .bootstrap()
+        .then((b) => {
+          const s = useSettings.getState();
+          if (!s.serverUrl || s.token === b.token) s.set(b);
+        })
+        .catch(report);
+  }, []);
+  useEffect(() => {
+    if (prefs.eqEnabled) task(applyEqualizer);
+    task(restoreNativePlayer);
+  }, []);
+  useEffect(() => {
+    abort.current?.abort();
+    searchVersion.current++;
+    setSearching(false);
+    setSearched(false);
+    setResults([]);
+    setSearchError("");
+  }, [source]);
+  const open = (d: Dialog) => {
+    setDialog(d);
+    if (d?.type === "create") setName("");
+    if (d?.type === "rename") setName(d.playlist.name);
+    if (d?.type === "link") setLink("");
+    if (d?.type === "edit")
+      setEdit({
+        title: d.track.title,
+        artist: d.track.artist,
+        album: d.track.album,
+        genre: d.track.genre,
+      });
+  };
+  const onAction: TrackAction = (type, track) => open({ type, track });
+  async function doImport(files: File[]) {
+    if (importing) return;
+    setImporting("Читаем музыку…");
+    try {
+      const result = await importFiles(files, (done, total) =>
+        setImporting(`Импорт: ${done} из ${total}`),
+      );
+      notify(
+        `Добавлено: ${result.added}${result.skipped ? ` · Уже в библиотеке: ${result.skipped}` : ""}`,
+      );
+      if (result.errors.length)
+        report(new Error(result.errors.slice(0, 3).join("\n")));
+      prefs.set({ onboarded: true });
+      if (result.added) nav("library");
+    } catch (e) {
+      report(e);
+    } finally {
+      setImporting("");
+    }
+  }
+  async function doSearch(text = query, provider = source) {
+    setView("search");
+    setQuery(text);
+    if (provider === "library") return;
+    if (text.trim().length < 2) {
+      setSearchError("Введи хотя бы два символа");
+      return;
+    }
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    const version = ++searchVersion.current;
+    setSearching(true);
+    setSearched(true);
+    setSearchError("");
+    setResults([]);
+    try {
+      const data = await searchRemote(text.trim(), provider, controller.signal);
+      if (version === searchVersion.current) setResults(data);
+    } catch (e) {
+      if (version === searchVersion.current && !controller.signal.aborted)
+        setSearchError(e instanceof Error ? e.message : "Поиск недоступен");
+    } finally {
+      if (version === searchVersion.current) setSearching(false);
+    }
+  }
+  function discover(tag: string) {
+    setSource("youtube");
+    setView("search");
+    setQuery(tag);
+    setSearched(false);
+    setResults([]);
+    setSearchError(
+      "Нажми Enter или кнопку поиска, чтобы найти музыку по этому настроению.",
+    );
+    searchInput.current?.focus();
+  }
+  let list = tracks;
+  if (view === "favorites") list = likes;
+  if (view === "offline") list = tracks.filter((t) => offlineIds.has(t.id));
+  let playlist: Playlist | undefined;
+  if (view.startsWith("playlist:")) {
+    playlist = playlists.find((p) => p.id === view.slice(9));
+    list =
+      playlist?.trackIds
+        .map((id) => tracks.find((t) => t.id === id))
+        .filter((t): t is Track => !!t) || [];
+  }
+  if (group)
+    list = list.filter((t) =>
+      group.kind === "album"
+        ? t.album === group.value
+        : t.artist === group.value,
+    );
+  if (query && (view !== "search" || source === "library")) {
+    const q = query.toLocaleLowerCase();
+    list = list.filter((t) =>
+      `${t.title} ${t.artist} ${t.album} ${t.genre}`
+        .toLocaleLowerCase()
+        .includes(q),
+    );
+  }
+  if (!playlist)
+    list = [...list].sort(
+      sort === "title"
+        ? (a, b) => a.title.localeCompare(b.title, "ru")
+        : sort === "artist"
+          ? (a, b) => a.artist.localeCompare(b.artist, "ru")
+          : (a, b) => b.addedAt - a.addedAt,
+    );
+  const title =
+    view === "library"
+      ? "Медиатека"
+      : view === "favorites"
+        ? "Любимые треки"
+        : view === "offline"
+          ? "Без интернета"
+          : playlist?.name || "Плейлист";
+  const addButton = (
+    <button
+      className="primary-button"
+      onClick={() => fileInput.current?.click()}
+    >
+      <Plus size={17} />
+      Добавить музыку
+    </button>
+  );
+  return (
+    <div
+      className={`app ${dragging ? "dragging" : ""}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node))
+          setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (e.dataTransfer.files.length) doImport([...e.dataTransfer.files]);
+      }}
+    >
+      <a className="skip-link" href="#main">
+        К содержимому
+      </a>
+      <aside className="sidebar">
+        <button
+          className="brand"
+          onClick={() => nav("home")}
+          aria-label="Поле — главная"
+        >
+          <span className="brand-mark">
+            <AudioLines />
+          </span>
+          <span>
+            поле<span className="brand-dot">.</span>
+          </span>
+        </button>
+        <span className="sidebar-caption">ПРОСТРАНСТВО ДЛЯ МУЗЫКИ</span>
+        <nav className="main-nav" aria-label="Основная навигация">
+          {(
+            [
+              { id: "home", label: "Главная", icon: House },
+              { id: "search", label: "Открывать", icon: Search },
+              { id: "library", label: "Медиатека", icon: Library },
+              { id: "favorites", label: "Любимые треки", icon: Heart },
+              { id: "offline", label: "Без интернета", icon: Download },
+            ] as const
+          ).map((n) => (
+            <button
+              key={n.id}
+              className={view === n.id ? "active" : ""}
+              onClick={() => nav(n.id)}
+            >
+              <n.icon size={20} />
+              <span>{n.label}</span>
+              {n.id === "favorites" && likes.length > 0 && (
+                <small>{likes.length}</small>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-section">
+          <span>МОИ ПЛЕЙЛИСТЫ</span>
+          <button
+            className="icon-button"
+            aria-label="Создать плейлист"
+            onClick={() => open({ type: "create" })}
+          >
+            <Plus size={18} />
+          </button>
+        </div>
+        <div className="sidebar-playlists">
+          {playlists.length ? (
+            playlists.map((p) => (
+              <button
+                key={p.id}
+                className={view === `playlist:${p.id}` ? "active" : ""}
+                onClick={() => nav(`playlist:${p.id}`)}
+              >
+                <span className="playlist-mini">
+                  <ListMusic size={17} />
+                </span>
+                <span>
+                  {p.name}
+                  <small>{formatCount(p.trackIds.length)}</small>
+                </span>
+              </button>
+            ))
+          ) : (
+            <button
+              className="create-hint"
+              onClick={() => open({ type: "create" })}
+            >
+              Для дороги, вечера
+              <br />
+              или чего-то своего.
+              <span>
+                Создать первый <Plus size={13} />
+              </span>
+            </button>
+          )}
+        </div>
+        <div className="sidebar-bottom">
+          <div className="personal-label">
+            <span className="personal-avatar">Я</span>
+            <span>
+              Личное пространство<small>Без лишнего шума</small>
+            </span>
+          </div>
+          <button
+            className={`settings-link ${view === "settings" ? "active" : ""}`}
+            onClick={() => nav("settings")}
+          >
+            <SettingsIcon size={19} />
+            Настройки
+            <span
+              className={`status-dot ${prefs.serverUrl ? "connected" : ""}`}
+            />
+          </button>
+        </div>
+      </aside>
+      <div className="main-shell">
+        <header className="topbar">
+          <form
+            className="global-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              doSearch();
+            }}
+          >
+            <Search size={19} />
+            <input
+              ref={searchInput}
+              aria-label="Поиск музыки"
+              placeholder="Трек, исполнитель или новый звук"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (view === "home" || view === "settings") setView("search");
+              }}
+            />
+            <kbd>/</kbd>
+            {query && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Очистить поиск"
+                onClick={() => {
+                  setQuery("");
+                  setResults([]);
+                  setSearched(false);
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </form>
+          <div className="topbar-actions">
+            <button
+              className="icon-button sync-top"
+              disabled={!prefs.serverUrl || syncing}
+              aria-label="Синхронизировать библиотеку"
+              title="Синхронизировать"
+              onClick={() =>
+                task(async () => {
+                  setSyncing(true);
+                  try {
+                    await syncLibrary();
+                    notify("Библиотека синхронизирована");
+                  } finally {
+                    setSyncing(false);
+                  }
+                })
+              }
+            >
+              <RefreshCw size={18} className={syncing ? "spin" : ""} />
+            </button>
+            <button
+              aria-label="Добавить"
+              className="add-top"
+              onClick={() => open({ type: "link" })}
+            >
+              <Plus size={17} />
+              <span>Добавить</span>
+            </button>
+          </div>
+        </header>
+        {!online && (
+          <div className="offline-banner">
+            <WifiOff size={15} />
+            Ты офлайн. Сохранённая музыка остаётся с тобой.
+          </div>
+        )}
+        <main id="main" className="main-content">
+          {view === "home" && (
+            <>
+              <div className="home-heading">
+                <div>
+                  <span className="eyebrow">ХОРОШО, ЧТО ТЫ ЗДЕСЬ</span>
+                  <h1>
+                    На твоей волне<span className="heading-dot">.</span>
+                  </h1>
+                </div>
+                <span className="date-label">
+                  {new Date().toLocaleDateString("ru", {
+                    day: "numeric",
+                    month: "long",
+                  })}
+                  <span>Время слушать</span>
+                </span>
+              </div>
+              <section className="hero">
+                <div className="hero-copy">
+                  <span className="hero-kicker">
+                    <span />
+                    ТВОЙ ЛИЧНЫЙ МУЗЫКАЛЬНЫЙ МИР
+                  </span>
+                  <h2>
+                    Больше музыки.
+                    <br />
+                    <em>Ближе к себе.</em>
+                  </h2>
+                  <p>
+                    Любимые треки, редкие находки и всё,
+                    <br className="desktop-break" /> что звучит в твоём ритме. В
+                    одном месте.
+                  </p>
+                  <button
+                    className="hero-button"
+                    onClick={() =>
+                      tracks.length
+                        ? task(() => playQueue(likes.length ? likes : tracks))
+                        : fileInput.current?.click()
+                    }
+                  >
+                    {tracks.length ? (
+                      <Play size={17} fill="currentColor" />
+                    ) : (
+                      <Plus size={18} />
+                    )}{" "}
+                    {tracks.length
+                      ? "Включить мою музыку"
+                      : "Добавить свою музыку"}
+                  </button>
+                  <span className="hero-footnote">
+                    <Headphones size={13} />
+                    Пространство, в котором слышно тебя
+                  </span>
+                </div>
+                <div className="hero-art" aria-hidden="true">
+                  <span className="art-coordinate">FIELD NOTES / 001</span>
+                  <div className="vinyl-orbit orbit-one" />
+                  <div className="vinyl-orbit orbit-two" />
+                  <div className="vinyl">
+                    <div className="vinyl-label">
+                      <AudioLines />
+                      <span>
+                        ПОЛЕ
+                        <br />
+                        ТВОЕГО ЗВУКА
+                      </span>
+                    </div>
+                  </div>
+                  <span className="art-star">✳</span>
+                  <span className="art-caption">
+                    33⅓ RPM
+                    <br />
+                    IN YOUR OWN RHYTHM
+                  </span>
+                </div>
+              </section>
+              <div className="quick-grid">
+                <button className="quick-card" onClick={() => nav("favorites")}>
+                  <span className="quick-icon liked-icon">
+                    <Heart size={21} fill="currentColor" />
+                  </span>
+                  <span>
+                    <strong>Любимое</strong>
+                    <small>{formatCount(likes.length)} · всегда рядом</small>
+                  </span>
+                  <ArrowUpRight size={18} />
+                </button>
+                <button className="quick-card" onClick={() => nav("offline")}>
+                  <span className="quick-icon offline-icon">
+                    <Download size={21} />
+                  </span>
+                  <span>
+                    <strong>Без интернета</strong>
+                    <small>Музыка с собой</small>
+                  </span>
+                  <ArrowUpRight size={18} />
+                </button>
+                <button
+                  className="quick-card"
+                  onClick={() => open({ type: "link" })}
+                >
+                  <span className="quick-icon link-icon">
+                    <LinkIcon size={21} />
+                  </span>
+                  <span>
+                    <strong>Есть ссылка?</strong>
+                    <small>YouTube или SoundCloud</small>
+                  </span>
+                  <ArrowUpRight size={18} />
+                </button>
+              </div>
+              <PersonalMixes tracks={tracks} history={history} />
+              <section>
+                <div className="section-heading">
+                  <div>
+                    <h2>
+                      {recent.length
+                        ? "Снова послушать"
+                        : "Начни свою коллекцию"}
+                    </h2>
+                    <p>
+                      {recent.length
+                        ? "Некоторые треки хочется оставить рядом."
+                        : "Любимая музыка уже где-то есть. Соберём её здесь."}
+                    </p>
+                  </div>
+                  <button
+                    className="text-button"
+                    onClick={() => nav("library")}
+                  >
+                    Медиатека <ArrowRight size={15} />
+                  </button>
+                </div>
+                {recent.length ? (
+                  <div className="album-grid recent-grid">
+                    {recent.map((t) => (
+                      <button
+                        className="album-card"
+                        key={t.id}
+                        onClick={() =>
+                          task(() => playQueue(recent, recent.indexOf(t)))
+                        }
+                      >
+                        <div className="album-art-wrap">
+                          <Cover track={t} size={180} />
+                          <span className="card-play">
+                            <Play fill="currentColor" size={20} />
+                          </span>
+                        </div>
+                        <strong>{t.title}</strong>
+                        <small>{t.artist}</small>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="start-card">
+                    <span className="start-art">
+                      <FolderOpen size={36} />
+                      <span className="small-note">
+                        <Music2 size={16} />
+                      </span>
+                    </span>
+                    <div>
+                      <h3>Твои файлы. Твои любимые треки.</h3>
+                      <p>
+                        Перетащи сюда музыку или выбери файлы.
+                        <br />
+                        Обложки, исполнители и альбомы найдутся в тегах.
+                      </p>
+                      <span className="file-formats">
+                        MP3 · FLAC · M4A · OGG · WAV
+                      </span>
+                    </div>
+                    <button
+                      className="secondary-button"
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <Upload size={16} />
+                      Выбрать файлы
+                    </button>
+                  </div>
+                )}
+              </section>
+              <section>
+                <div className="section-heading">
+                  <div>
+                    <h2>За пределами привычного</h2>
+                    <p>Найди звук, который ещё не встречался.</p>
+                  </div>
+                  <span className="tiny-label">
+                    ОТКРЫВАЙ СВОЁ <ArrowUpRight size={14} />
+                  </span>
+                </div>
+                <div className="mood-grid">
+                  {moods.map((m, i) => (
+                    <button
+                      className={`mood-card ${m.className}`}
+                      key={m.name}
+                      onClick={() => discover(m.tag)}
+                    >
+                      <span className="mood-index">0{i + 1} / EXPLORE</span>
+                      <span className="mood-geometry" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span>
+                        <strong>{m.name}</strong>
+                        <small>{m.description}</small>
+                      </span>
+                      <ArrowUpRight size={19} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <div className="home-footer">
+                <AudioLines size={18} />
+                Хорошей музыке нужно только твоё внимание.
+                <span>ПОЛЕ / ЛИЧНОЕ</span>
+              </div>
+            </>
+          )}
+          {view === "search" && (
+            <>
+              <div className="page-title">
+                <span className="eyebrow">ЕЩЁ СТОЛЬКО НЕСЛЫШАННОГО</span>
+                <h1>Открывать</h1>
+                <p>Ищи знакомое. Находи неожиданное.</p>
+              </div>
+              <div className="search-controls">
+                <div className="tabs">
+                  {(["library", "youtube", "soundcloud"] as const).map((v) => (
+                    <button
+                      key={v}
+                      className={source === v ? "active" : ""}
+                      onClick={() => setSource(v)}
+                    >
+                      {v === "library" ? "Моя музыка" : sourceNames[v]}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="primary-button"
+                  disabled={searching || query.trim().length < 2}
+                  onClick={() => doSearch()}
+                >
+                  <Search size={17} />
+                  Найти
+                </button>
+              </div>
+              {source !== "library" && !prefs.serverUrl ? (
+                <Empty icon={<Cloud />} title="Подключи свой источник">
+                  Личный сервер ищет музыку и передаёт аудио прямо в плеер Поля.
+                  <br />
+                  <button
+                    className="primary-button"
+                    onClick={() => nav("settings")}
+                  >
+                    <SettingsIcon size={16} />
+                    Подключить сервер
+                  </button>
+                </Empty>
+              ) : searching ? (
+                <div className="search-loading">
+                  <Spinner
+                    label={`Ищем в ${source === "youtube" ? "YouTube" : "SoundCloud"}…`}
+                  />
+                  <p>Иногда источнику нужно немного времени.</p>
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      abort.current?.abort();
+                      searchVersion.current++;
+                      setSearching(false);
+                    }}
+                  >
+                    Отменить
+                  </button>
+                </div>
+              ) : searchError ? (
+                <div className="search-error" role="status">
+                  <p>{searchError}</p>
+                  {prefs.serverUrl && (
+                    <button
+                      className="secondary-button"
+                      onClick={() => doSearch()}
+                    >
+                      Найти треки
+                    </button>
+                  )}
+                </div>
+              ) : source === "library" ? (
+                <TrackList
+                  tracks={list}
+                  onAction={onAction}
+                  emptyText={
+                    query
+                      ? "Ничего не нашлось. Попробуй другое название."
+                      : "Добавь музыку или выбери YouTube / SoundCloud."
+                  }
+                />
+              ) : results.length ? (
+                <>
+                  <div className="results-meta">
+                    Найдено: {results.length}
+                    <span>Источник: {sourceNames[source]}</span>
+                  </div>
+                  <TrackList tracks={results} onAction={onAction} />
+                </>
+              ) : (
+                <Empty
+                  icon={<Search />}
+                  title={
+                    searched
+                      ? "Пока ничего не нашлось"
+                      : "Как звучит твоё настроение?"
+                  }
+                >
+                  {searched
+                    ? "Попробуй другой запрос или источник."
+                    : "Введи название трека, исполнителя или жанра в строке сверху."}
+                </Empty>
+              )}
+              <div className="search-suggestions">
+                {[
+                  "ambient",
+                  "indie rock",
+                  "jazz live",
+                  "underground hip hop",
+                  "deep house",
+                ].map((tag) => (
+                  <button
+                    className="chip"
+                    key={tag}
+                    onClick={() => {
+                      setQuery(tag);
+                      if (source !== "library") doSearch(tag);
+                    }}
+                  >
+                    {tag}
+                    <ArrowUpRight size={12} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {["library", "favorites", "offline"].includes(view) ||
+          view.startsWith("playlist:") ? (
+            <>
+              {group && (
+                <button
+                  className="text-button back-link"
+                  onClick={() => setGroup(null)}
+                >
+                  <ChevronLeft size={16} />
+                  Назад в медиатеку
+                </button>
+              )}
+              <div
+                className={`collection-heading ${view === "favorites" ? "favorites-heading" : ""}`}
+              >
+                <div
+                  className={`collection-icon ${view === "favorites" ? "liked-icon" : ""}`}
+                >
+                  {view === "favorites" ? (
+                    <Heart size={50} fill="currentColor" />
+                  ) : view === "offline" ? (
+                    <Download size={50} />
+                  ) : playlist ? (
+                    <ListMusic size={50} />
+                  ) : group ? (
+                    <Cover track={list[0]} size={120} />
+                  ) : (
+                    <Library size={50} />
+                  )}
+                </div>
+                <div>
+                  <span className="eyebrow">
+                    {playlist
+                      ? "ТВОЙ ПЛЕЙЛИСТ"
+                      : group
+                        ? group.kind === "album"
+                          ? "АЛЬБОМ"
+                          : "ИСПОЛНИТЕЛЬ"
+                        : "ТВОЯ КОЛЛЕКЦИЯ"}
+                  </span>
+                  <h1>{group?.value || title}</h1>
+                  <p>
+                    {formatCount(list.length)}
+                    {list.length > 0 &&
+                      ` · ${Math.round(list.reduce((n, t) => n + t.duration, 0) / 60)} мин`}
+                    {view === "offline" && " · сохранено на этом устройстве"}
+                  </p>
+                </div>
+              </div>
+              <div className="collection-toolbar">
+                <div className="button-row">
+                  <button
+                    className="round-play"
+                    aria-label={`Слушать ${group?.value || title}`}
+                    disabled={!list.length}
+                    onClick={() => task(() => playQueue(list))}
+                  >
+                    <Play fill="currentColor" size={23} />
+                  </button>
+                  {view === "library" && !group && (
+                    <div className="tabs compact">
+                      {(
+                        [
+                          { v: "tracks", label: "Треки", icon: Music2 },
+                          { v: "albums", label: "Альбомы", icon: Disc3 },
+                          { v: "artists", label: "Исполнители", icon: Users },
+                          {
+                            v: "playlists",
+                            label: "Плейлисты",
+                            icon: ListMusic,
+                          },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.v}
+                          className={tab === t.v ? "active" : ""}
+                          onClick={() => setTab(t.v)}
+                        >
+                          <t.icon size={15} />
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {playlist && (
+                    <>
+                      <button
+                        className="icon-button"
+                        aria-label="Переименовать плейлист"
+                        onClick={() =>
+                          open({ type: "rename", playlist: playlist! })
+                        }
+                      >
+                        <Pencil size={18} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label="Скачать плейлист"
+                        disabled={!!importing}
+                        onClick={() =>
+                          task(async () => {
+                            let done = 0;
+                            try {
+                              for (const t of list) {
+                                setImporting(
+                                  `Офлайн: ${++done} из ${list.length}`,
+                                );
+                                await downloadTrack(t);
+                              }
+                              notify("Плейлист доступен офлайн");
+                            } finally {
+                              setImporting("");
+                            }
+                          })
+                        }
+                      >
+                        <Download size={18} />
+                      </button>
+                      <button
+                        className="icon-button"
+                        aria-label="Удалить плейлист"
+                        onClick={() =>
+                          open({ type: "deletePlaylist", playlist: playlist! })
+                        }
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!playlist && (
+                  <select
+                    aria-label="Сортировка треков"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="recent">Недавно добавленные</option>
+                    <option value="title">По названию</option>
+                    <option value="artist">По исполнителю</option>
+                  </select>
+                )}
+              </div>
+              {view === "library" && tab === "playlists" && !group ? (
+                <>
+                  <div className="section-heading">
+                    <span className="subtle">
+                      Коллекции под твоё настроение
+                    </span>
+                    <button
+                      className="secondary-button"
+                      onClick={() => open({ type: "create" })}
+                    >
+                      <Plus size={15} />
+                      Создать плейлист
+                    </button>
+                  </div>
+                  <div className="album-grid">
+                    {playlists.map((p) => (
+                      <button
+                        className="album-card"
+                        key={p.id}
+                        onClick={() => nav(`playlist:${p.id}`)}
+                      >
+                        <Cover
+                          track={
+                            tracks.find((t) => t.id === p.trackIds[0]) || {
+                              title: p.name,
+                              artist: p.name,
+                            }
+                          }
+                          size={180}
+                        />
+                        <strong>{p.name}</strong>
+                        <small>{formatCount(p.trackIds.length)}</small>
+                      </button>
+                    ))}
+                  </div>
+                  {!playlists.length && (
+                    <Empty icon={<ListMusic />} title="Для каждого настроения">
+                      Создай первый плейлист и добавь в него любимые треки.
+                    </Empty>
+                  )}
+                </>
+              ) : !list.length ? (
+                <Empty
+                  icon={view === "favorites" ? <Heart /> : <Music2 />}
+                  title={
+                    query
+                      ? "Ничего не нашлось"
+                      : view === "favorites"
+                        ? "Сохрани то, что откликается"
+                        : view === "offline"
+                          ? "Музыка с собой"
+                          : playlist
+                            ? "У этого плейлиста всё впереди"
+                            : "Здесь будет твоя музыка"
+                  }
+                  action={
+                    view === "library" ? (
+                      addButton
+                    ) : (
+                      <button
+                        className="secondary-button"
+                        onClick={() => nav("library")}
+                      >
+                        Открыть медиатеку
+                      </button>
+                    )
+                  }
+                >
+                  {query
+                    ? "Попробуй другой запрос."
+                    : view === "favorites"
+                      ? "Нажми сердечко рядом с треком. Он появится здесь."
+                      : view === "offline"
+                        ? "Импортируй файлы или выбери «Сохранить офлайн» в меню трека."
+                        : playlist
+                          ? "Добавь треки через меню рядом с их названием."
+                          : "Добавь свои файлы или найди музыку в подключённых источниках."}
+                </Empty>
+              ) : view === "library" && tab !== "tracks" && !group ? (
+                <div className="album-grid">
+                  {[
+                    ...new Set(
+                      list.map((t) =>
+                        tab === "albums" ? t.album || "Без альбома" : t.artist,
+                      ),
+                    ),
+                  ].map((value) => {
+                    const items = list.filter(
+                      (t) =>
+                        (tab === "albums"
+                          ? t.album || "Без альбома"
+                          : t.artist) === value,
+                    );
+                    return (
+                      <button
+                        className={`album-card ${tab === "artists" ? "artist-card" : ""}`}
+                        key={value}
+                        onClick={() =>
+                          setGroup({
+                            kind: tab === "albums" ? "album" : "artist",
+                            value: value === "Без альбома" ? "" : value,
+                          })
+                        }
+                      >
+                        <Cover track={items[0]} size={180} />
+                        <strong>{value}</strong>
+                        <small>
+                          {tab === "albums"
+                            ? items[0]?.artist
+                            : formatCount(items.length)}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <TrackList
+                  tracks={list}
+                  onAction={onAction}
+                  onRemove={
+                    playlist
+                      ? (id) =>
+                          task(async () => {
+                            await db.playlists.update(playlist!.id, {
+                              trackIds: playlist!.trackIds.filter(
+                                (x) => x !== id,
+                              ),
+                              updatedAt: Date.now(),
+                            });
+                          })
+                      : undefined
+                  }
+                  onMove={
+                    playlist
+                      ? (index, delta) =>
+                          task(async () => {
+                            const ids = [...playlist!.trackIds];
+                            const actual = ids.indexOf(list[index].id);
+                            const target = ids.indexOf(list[index + delta]?.id);
+                            if (target < 0) return;
+                            [ids[actual], ids[target]] = [
+                              ids[target],
+                              ids[actual],
+                            ];
+                            await db.playlists.update(playlist!.id, {
+                              trackIds: ids,
+                              updatedAt: Date.now(),
+                            });
+                          })
+                      : undefined
+                  }
+                />
+              )}
+            </>
+          ) : null}
+          {view === "settings" && <Settings />}
+        </main>
+      </div>
+      <nav className="mobile-nav" aria-label="Навигация телефона">
+        {(
+          [
+            { id: "home", label: "Главная", icon: House },
+            { id: "search", label: "Поиск", icon: Search },
+            { id: "library", label: "Моя музыка", icon: Library },
+            { id: "settings", label: "Настройки", icon: SettingsIcon },
+          ] as const
+        ).map((n) => (
+          <button
+            key={n.id}
+            className={view === n.id ? "active" : ""}
+            onClick={() => nav(n.id)}
+          >
+            <n.icon size={21} />
+            <span>{n.label}</span>
+          </button>
+        ))}
+      </nav>
+      <Player onEqualizer={() => open({ type: "eq" })} />
+      <input
+        className="hidden-file"
+        ref={fileInput}
+        type="file"
+        multiple
+        accept="audio/*,.flac,.m4a,.ogg,.opus,.wav"
+        aria-label="Импорт аудиофайлов"
+        onChange={(e) => {
+          doImport([...(e.target.files || [])]);
+          e.target.value = "";
+        }}
+      />
+      {importing && (
+        <div className="import-status" role="status">
+          <LoaderCircle className="spin" size={18} />
+          {importing}
+        </div>
+      )}
+      {toast.message && (
+        <div
+          className={`toast ${toast.kind}`}
+          role={toast.kind === "error" ? "alert" : "status"}
+        >
+          {toast.kind === "error" ? <X size={18} /> : <Check size={18} />}
+          <span>{toast.message}</span>
+          <button
+            className="icon-button"
+            aria-label="Закрыть уведомление"
+            onClick={() => useUI.setState({ message: null })}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {dragging && (
+        <div className="drop-overlay">
+          <Upload size={48} />
+          <h2>Отпусти музыку здесь</h2>
+          <p>Добавим её в твою медиатеку.</p>
+        </div>
+      )}
+      {dialog?.type === "eq" && (
+        <Modal title="Твой звук" onClose={() => setDialog(null)} wide>
+          <Equalizer />
+        </Modal>
+      )}
+      {(dialog?.type === "create" || dialog?.type === "rename") && (
+        <Modal
+          title={
+            dialog.type === "create" ? "Новый плейлист" : "Название плейлиста"
+          }
+          onClose={() => setDialog(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              task(async () => {
+                if (!name.trim()) return;
+                if (dialog.type === "rename") {
+                  await db.playlists.update(dialog.playlist.id, {
+                    name: name.trim(),
+                    updatedAt: Date.now(),
+                  });
+                } else {
+                  const p = await createPlaylist(
+                    name,
+                    dialog.track ? [dialog.track.id] : [],
+                  );
+                  if (dialog.track) await saveTrack(dialog.track);
+                  nav(`playlist:${p.id}`);
+                }
+                setDialog(null);
+                notify("Плейлист сохранён");
+              });
+            }}
+          >
+            <div className="playlist-preview">
+              <ListMusic size={44} />
+            </div>
+            <label className="field">
+              Название
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Например, дорога домой"
+                maxLength={100}
+                required
+                autoFocus
+              />
+            </label>
+            <button
+              className="primary-button full-width"
+              disabled={!name.trim()}
+              type="submit"
+            >
+              {dialog.type === "create" ? "Создать плейлист" : "Сохранить"}
+            </button>
+          </form>
+        </Modal>
+      )}
+      {dialog?.type === "link" && (
+        <Modal
+          title="Добавить музыку"
+          onClose={() => {
+            if (!linkBusy) setDialog(null);
+          }}
+        >
+          <div className="add-options">
+            <button
+              onClick={() => {
+                setDialog(null);
+                fileInput.current?.click();
+              }}
+            >
+              <span className="quick-icon offline-icon">
+                <FolderOpen />
+              </span>
+              <span>
+                <strong>Файлы с устройства</strong>
+                <small>MP3, FLAC, M4A, OGG, WAV</small>
+              </span>
+              <ArrowUpRight size={18} />
+            </button>
+          </div>
+          <div className="divider-label">ИЛИ ПО ССЫЛКЕ</div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              task(async () => {
+                if (!normalizeProviderUrl(link))
+                  throw new Error(
+                    "Вставь HTTPS-ссылку на отдельный трек YouTube или SoundCloud",
+                  );
+                setLinkBusy(true);
+                try {
+                  const t = await resolveLink(link.trim());
+                  await saveTrack(t);
+                  setDialog(null);
+                  notify("Трек добавлен в медиатеку");
+                } finally {
+                  setLinkBusy(false);
+                }
+              });
+            }}
+          >
+            <label className="field">
+              YouTube или SoundCloud
+              <input
+                placeholder="https://www.youtube.com/watch?v=…"
+                type="url"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                required
+                disabled={linkBusy}
+              />
+            </label>
+            <p className="subtle">
+              Трек будет играть в собственном плеере Поля. Для обработки ссылки
+              нужен подключённый личный сервер.
+            </p>
+            <button
+              className="primary-button full-width"
+              disabled={linkBusy || !link.trim()}
+              type="submit"
+            >
+              {linkBusy ? (
+                <Spinner label="Получаем трек…" />
+              ) : (
+                <>
+                  <LinkIcon size={17} />
+                  Добавить трек
+                </>
+              )}
+            </button>
+            {!prefs.serverUrl && (
+              <button
+                type="button"
+                className="text-button centered"
+                onClick={() => {
+                  setDialog(null);
+                  nav("settings");
+                }}
+              >
+                Подключить сервер <ArrowRight size={14} />
+              </button>
+            )}
+          </form>
+        </Modal>
+      )}
+      {dialog?.type === "playlist" && (
+        <Modal title="Добавить в плейлист" onClose={() => setDialog(null)}>
+          <div className="action-list">
+            {playlists.map((p) => (
+              <button
+                key={p.id}
+                onClick={() =>
+                  task(async () => {
+                    await saveTrack(dialog.track);
+                    await db.playlists.update(p.id, {
+                      trackIds: [...new Set([...p.trackIds, dialog.track.id])],
+                      updatedAt: Date.now(),
+                    });
+                    notify(`Добавлено в «${p.name}»`);
+                    setDialog(null);
+                  })
+                }
+              >
+                <ListMusic />
+                {p.name}
+                {p.trackIds.includes(dialog.track.id) && <Check size={16} />}
+              </button>
+            ))}
+            <button
+              onClick={() => open({ type: "create", track: dialog.track })}
+            >
+              <Plus />
+              Создать новый плейлист
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog?.type === "edit" && (
+        <Modal title="Информация о треке" onClose={() => setDialog(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              task(async () => {
+                await db.tracks.put({
+                  ...dialog.track,
+                  ...edit,
+                  title: edit.title.trim(),
+                  updatedAt: Date.now(),
+                });
+                setDialog(null);
+                notify("Изменения сохранены");
+              });
+            }}
+          >
+            {(
+              [
+                { id: "title", label: "Название" },
+                { id: "artist", label: "Исполнитель" },
+                { id: "album", label: "Альбом" },
+                { id: "genre", label: "Жанр" },
+              ] as const
+            ).map((f) => (
+              <label key={f.id} className="field">
+                {f.label}
+                <input
+                  value={edit[f.id]}
+                  onChange={(e) => setEdit({ ...edit, [f.id]: e.target.value })}
+                  required={f.id === "title"}
+                  maxLength={f.id === "genre" ? 200 : 500}
+                />
+              </label>
+            ))}
+            <button
+              className="primary-button full-width"
+              type="submit"
+              disabled={!edit.title.trim()}
+            >
+              Сохранить
+            </button>
+          </form>
+        </Modal>
+      )}
+      {dialog?.type === "delete" && (
+        <Modal title="Удалить трек?" onClose={() => setDialog(null)}>
+          <p className="dialog-description">
+            «{dialog.track.title}» исчезнет из библиотеки и плейлистов. Его
+            локальная копия будет удалена. Оригинальный файл на устройстве
+            останется.
+          </p>
+          <div className="button-row">
+            <button
+              className="secondary-button"
+              onClick={() => setDialog(null)}
+            >
+              Оставить
+            </button>
+            <button
+              className="danger-button"
+              onClick={() =>
+                task(async () => {
+                  await removeTrackFromQueue(dialog.track.id);
+                  await deleteTrack(dialog.track.id);
+                  setDialog(null);
+                  notify("Трек удалён");
+                })
+              }
+            >
+              Удалить
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog?.type === "deletePlaylist" && (
+        <Modal title="Удалить плейлист?" onClose={() => setDialog(null)}>
+          <p className="dialog-description">
+            «{dialog.playlist.name}» будет удалён. Треки останутся в медиатеке.
+          </p>
+          <div className="button-row">
+            <button
+              className="secondary-button"
+              onClick={() => setDialog(null)}
+            >
+              Оставить
+            </button>
+            <button
+              className="danger-button"
+              onClick={() =>
+                task(async () => {
+                  await db.playlists.update(dialog.playlist.id, {
+                    deleted: true,
+                    updatedAt: Date.now(),
+                  });
+                  setDialog(null);
+                  nav("library");
+                })
+              }
+            >
+              Удалить
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,157 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { X, Music2, LoaderCircle } from "lucide-react";
+import { safeArtwork, type Track } from "../core/model";
+export function Cover({
+  track,
+  className = "",
+  size = 48,
+}: {
+  track?: Pick<Track, "title" | "artist" | "artwork">;
+  className?: string;
+  size?: number;
+}) {
+  const src = safeArtwork(track?.artwork);
+  let hash = 0;
+  for (const c of track?.artist || track?.title || "поле")
+    hash = (hash * 31 + c.charCodeAt(0)) | 0;
+  const hue = Math.abs(hash) % 360;
+  return (
+    <div
+      className={`cover ${className}`}
+      style={{
+        width: size,
+        height: size,
+        background: `linear-gradient(145deg,hsl(${hue} 25% 36%),hsl(${(hue + 50) % 360} 28% 12%))`,
+      }}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
+        />
+      ) : (
+        <>
+          <span className="cover-orbit" />
+          <Music2 size={size * 0.32} />
+        </>
+      )}
+    </div>
+  );
+}
+export function Modal({
+  title,
+  children,
+  onClose,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement;
+    const bodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const frame = requestAnimationFrame(() =>
+      ref.current
+        ?.querySelector<HTMLElement>(
+          'input,button,select,textarea,[tabindex="0"]',
+        )
+        ?.focus(),
+    );
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+      }
+      if (e.key === "Tab") {
+        const list = [
+          ...(ref.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),input:not(:disabled),textarea,select,a[href],[tabindex="0"]',
+          ) || []),
+        ].filter((el) => el.offsetParent !== null);
+        const first = list[0],
+          last = list.at(-1);
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = bodyOverflow;
+      document.removeEventListener("keydown", key);
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={`modal ${wide ? "wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={ref}
+      >
+        <div className="modal-heading">
+          <h2>{title}</h2>
+          <button
+            className="icon-button"
+            aria-label="Закрыть"
+            onClick={onClose}
+          >
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+export function Empty({
+  icon = <Music2 />,
+  title,
+  children,
+  action,
+}: {
+  icon?: ReactNode;
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      <div className="empty-icon">{icon}</div>
+      <h3>{title}</h3>
+      <p>{children}</p>
+      {action}
+    </div>
+  );
+}
+export function Spinner({ label = "Загрузка…" }: { label?: string }) {
+  return (
+    <span className="loading">
+      <LoaderCircle className="spin" size={18} />
+      {label}
+    </span>
+  );
+}

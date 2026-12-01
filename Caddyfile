@@ -1,0 +1,5 @@
+{$POLE_DOMAIN} {
+    reverse_proxy pole:47832
+    encode zstd gzip
+    header Referrer-Policy "no-referrer"
+}

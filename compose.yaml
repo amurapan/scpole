@@ -1,0 +1,30 @@
+services:
+  pole:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:47832:47832"
+    environment:
+      POLE_ORIGINS: ${POLE_ORIGINS:-}
+      POLE_CACHE_GB: ${POLE_CACHE_GB:-10}
+    volumes:
+      - pole-data:/data
+  caddy:
+    image: caddy:2-alpine
+    profiles: [public]
+    restart: unless-stopped
+    environment:
+      POLE_DOMAIN: ${POLE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - pole
+volumes:
+  pole-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,43 @@
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "@fontsource-variable/manrope";
+import "./styles.css";
+import { Capacitor } from "@capacitor/core";
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: boolean }
+> {
+  state = { error: false };
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Pole UI error", error, info.componentStack);
+  }
+  render() {
+    return this.state.error ? (
+      <div className="fatal-error">
+        <h1>Не удалось открыть Поле</h1>
+        <p>Перезапусти приложение. Твоя библиотека остаётся на устройстве.</p>
+        <button onClick={() => location.reload()}>Попробовать снова</button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+createRoot(document.getElementById("root")!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);
+if (
+  "serviceWorker" in navigator &&
+  import.meta.env.PROD &&
+  !("poleDesktop" in window) &&
+  !Capacitor.isNativePlatform()
+)
+  window.addEventListener("load", () =>
+    navigator.serviceWorker.register("./sw.js").catch(() => {}),
+  );

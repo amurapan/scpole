@@ -1,0 +1,14 @@
+node_modules
+.git
+.data
+.tools
+vendor
+.signing
+android
+ios
+release
+dist
+test-results
+playwright-report
+.env
+*.log

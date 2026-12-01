@@ -1,0 +1,105 @@
+{
+  "name": "pole-music",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Поле — личное пространство для музыки",
+  "author": "Pole contributors",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build && node scripts/service-worker.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "tsc -b && vitest run",
+    "server": "node server/index.mjs",
+    "desktop": "electron .",
+    "dist:linux": "npm run build && node scripts/fetch-tools.mjs linux && electron-builder --linux tar.gz --publish never",
+    "dist:win": "npm run build && node scripts/fetch-tools.mjs win && electron-builder --win zip --publish never",
+    "native:sync": "npm run build && cap sync android",
+    "android": "npm run native:sync && cap open android",
+    "ios": "npm run build && cap sync ios && cap open ios",
+    "format": "prettier --write src server tests scripts/*.mjs *.ts *.json *.md .github/workflows",
+    "tools:fetch": "node scripts/fetch-tools.mjs",
+    "android:release": "npm run build && cap sync android && node scripts/android-release.mjs"
+  },
+  "dependencies": {
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
+    "@fontsource-variable/manrope": "^5.3.0",
+    "cors": "^2.8.5",
+    "dexie": "^4.4.7",
+    "dexie-react-hooks": "^1.1.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "fflate": "^0.8.2",
+    "helmet": "^8.1.0",
+    "lucide-react": "^0.468.0",
+    "music-metadata": "^13.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.0.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "extract-zip": "^2.0.1",
+    "fake-indexeddb": "^6.0.0",
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0",
+    "vitest": "^4.0.0"
+  },
+  "build": {
+    "appId": "app.pole.music",
+    "productName": "Pole",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "server/**/*",
+      "LICENSE",
+      "README.md",
+      "VALIDATION.md",
+      "THIRD-PARTY.md"
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        "tar.gz"
+      ],
+      "category": "AudioVideo",
+      "icon": "public/icon.png"
+    },
+    "win": {
+      "target": [
+        "zip"
+      ],
+      "signAndEditExecutable": false
+    },
+    "npmRebuild": false,
+    "extraResources": [
+      {
+        "from": "vendor/${os}",
+        "to": "tools"
+      }
+    ],
+    "compression": "normal"
+  }
+}

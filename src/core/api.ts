@@ -1,0 +1,183 @@
+import { useSettings } from "./settings";
+import { snapshot, applySnapshot, db, persistMedia, saveTrack } from "./db";
+import {
+  mergeSnapshots,
+  snapshotSchema,
+  trackSchema,
+  type Track,
+} from "./model";
+function config() {
+  const s = useSettings.getState();
+  if (!s.serverUrl || !s.token)
+    throw new Error(
+      "Подключи личный сервер в настройках — он открывает поиск и синхронизацию.",
+    );
+  return { url: s.serverUrl.replace(/\/$/, ""), token: s.token };
+}
+export async function api<T>(
+  path: string,
+  options: RequestInit = {},
+  timeout = 30000,
+  connection = config(),
+): Promise<T> {
+  const { url, token } = connection;
+  const res = await fetch(`${url}/api${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body && !(options.body instanceof Blob)
+        ? { "Content-Type": "application/json" }
+        : {}),
+      ...options.headers,
+    },
+    signal: options.signal || AbortSignal.timeout(timeout),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Ошибка сервера (${res.status})`);
+  }
+  return res.json();
+}
+export async function checkServer() {
+  return api<{ version: string; providers: boolean; ffmpeg: boolean }>(
+    "/health",
+  );
+}
+export async function searchRemote(
+  q: string,
+  source: "youtube" | "soundcloud",
+  signal?: AbortSignal,
+) {
+  const data = await api<{ tracks: unknown[] }>(
+    "/search?" + new URLSearchParams({ q, source }),
+    { signal },
+    90000,
+  );
+  return data.tracks.map((t) => trackSchema.parse(t));
+}
+export async function resolveLink(url: string) {
+  const data = await api<{ track: unknown }>(
+    "/resolve",
+    { method: "POST", body: JSON.stringify({ url }) },
+    90000,
+  );
+  return trackSchema.parse(data.track);
+}
+export async function streamUrl(track: Track): Promise<string> {
+  const { url } = config();
+  const data = await api<{ path: string }>(
+    "/prepare",
+    { method: "POST", body: JSON.stringify({ track }) },
+    240000,
+  );
+  return `${url}${data.path}`;
+}
+export async function downloadTrack(track: Track) {
+  if (await db.media.get(track.id)) {
+    await saveTrack(track);
+    return;
+  }
+  const url = await streamUrl(track);
+  const res = await fetch(url, { signal: AbortSignal.timeout(240000) });
+  if (!res.ok) throw new Error("Не удалось сохранить аудио");
+  const blob = await res.blob();
+  await persistMedia(track.id, blob, true);
+  await saveTrack(track);
+}
+let syncing: Promise<void> | undefined;
+export function syncLibrary(
+  progress: (s: string) => void = () => {},
+): Promise<void> {
+  if (syncing) return syncing;
+  syncing = performSync(progress).finally(() => {
+    syncing = undefined;
+  });
+  return syncing;
+}
+async function performSync(progress: (s: string) => void) {
+  const connection = config();
+  const unchanged = () => {
+    const current = useSettings.getState();
+    return (
+      current.serverUrl.replace(/\/$/, "") === connection.url &&
+      current.token === connection.token
+    );
+  };
+  const guard = () => {
+    if (!unchanged())
+      throw new Error(
+        "Подключение изменилось. Повтори синхронизацию с выбранным сервером.",
+      );
+  };
+  try {
+    const { url, token } = connection;
+    progress("Отправляем аудиофайлы…");
+    const ids = await db.media.toCollection().primaryKeys();
+    for (const id of ids) {
+      const m = await db.media.get(id);
+      if (!m) continue;
+      const track = await db.tracks.get(m.id);
+      if (m.uploaded || !track || track.deleted || track.source !== "local")
+        continue;
+      const res = await fetch(`${url}/api/media/${encodeURIComponent(m.id)}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/octet-stream",
+        },
+        body: m.blob,
+        signal: AbortSignal.timeout(240000),
+      });
+      if (!res.ok) throw new Error(`Не удалось отправить «${track.title}»`);
+      guard();
+      await db.media.update(m.id, { uploaded: true });
+    }
+    progress("Объединяем библиотеку…");
+    for (let attempt = 0; attempt < 4; attempt++) {
+      guard();
+      const remote = await api<{ revision: number; library: unknown }>(
+        "/library",
+        {},
+        30000,
+        connection,
+      );
+      const merged = mergeSnapshots(
+        await snapshot(),
+        snapshotSchema.parse(remote.library),
+      );
+      try {
+        guard();
+        await api(
+          "/library",
+          {
+            method: "PUT",
+            headers: { "If-Match": String(remote.revision) },
+            body: JSON.stringify(merged),
+          },
+          30000,
+          connection,
+        );
+        guard();
+        await applySnapshot(merged);
+        useSettings.getState().set({ lastSync: Date.now(), syncError: "" });
+        return;
+      } catch (e) {
+        if (
+          !(e instanceof Error) ||
+          !e.message.includes("Конфликт") ||
+          attempt === 3
+        )
+          throw e;
+      }
+    }
+  } catch (error) {
+    if (unchanged())
+      useSettings.getState().set({
+        syncError:
+          error instanceof Error
+            ? error.message
+            : "Не удалось синхронизировать",
+      });
+    throw error;
+  }
+}
