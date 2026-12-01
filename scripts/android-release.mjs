@@ -79,7 +79,7 @@ const args = [
   ":app:assembleRelease",
   "--no-daemon",
   "--max-workers=1",
-  "-Dorg.gradle.jvmargs=-Xmx768m",
+  "-Dorg.gradle.jvmargs=-Xmx1024m",
   ...extra,
 ];
 if (process.platform === "win32")

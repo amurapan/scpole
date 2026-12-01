@@ -9,7 +9,9 @@ try {
     executablePath: process.env.ELECTRON_PATH,
     args: [
       ...(process.env.POLE_PACKAGED === "1" ? [] : ["."]),
-      ...(process.env.POLE_ALLOW_UNSANDBOXED_TEST === "1" ? ["--no-sandbox"] : []),
+      ...(process.env.POLE_ALLOW_UNSANDBOXED_TEST === "1"
+        ? ["--no-sandbox"]
+        : []),
       "--ozone-platform=x11",
       "--disable-gpu",
     ],
@@ -37,6 +39,9 @@ try {
   await page
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
+    .click();
+  await page
+    .getByText("Настроить синхронизацию библиотеки", { exact: true })
     .click();
   await expect(page.getByLabel("Адрес сервера")).toHaveValue(
     "http://127.0.0.1:47832",

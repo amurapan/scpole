@@ -9,6 +9,9 @@ async function settings(page: Page) {
 async function connect(page: Page) {
   await settings(page);
   await page
+    .getByText("Настроить синхронизацию библиотеки", { exact: true })
+    .click();
+  await page
     .getByLabel("Адрес сервера", { exact: true })
     .fill("http://127.0.0.1:47839");
   await page

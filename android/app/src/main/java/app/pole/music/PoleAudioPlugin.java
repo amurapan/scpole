@@ -79,7 +79,7 @@ public class PoleAudioPlugin extends Plugin {
         for (int i = 0; i < tracks.length(); i++) {
             JSONObject track = tracks.getJSONObject(i);
             Uri uri = Uri.parse(track.getString("url"));
-            if (!"https".equals(uri.getScheme()) && !"file".equals(uri.getScheme()) && !"content".equals(uri.getScheme()) && !("http".equals(uri.getScheme()) && isPrivateHost(uri.getHost()))) throw new IllegalArgumentException("Нужен HTTPS или локальный аудиофайл");
+            if (!"https".equals(uri.getScheme()) && !"file".equals(uri.getScheme()) && !"content".equals(uri.getScheme()) && !("pole".equals(uri.getScheme()) && "audio".equals(uri.getHost())) && !("http".equals(uri.getScheme()) && isPrivateHost(uri.getHost()))) throw new IllegalArgumentException("Нужен HTTPS или локальный аудиофайл");
             MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist"));
             String artwork = track.optString("artwork", "");
             if (artwork.startsWith("https://")) metadata.setArtworkUri(Uri.parse(artwork));

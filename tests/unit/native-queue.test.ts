@@ -7,7 +7,7 @@ const native = vi.hoisted(() => ({
   addListener: vi.fn(async () => ({ remove: async () => {} })),
 }));
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { isNativePlatform: () => true },
+  Capacitor: { getPlatform: () => "android", isNativePlatform: () => true },
   registerPlugin: () => native,
 }));
 vi.mock("@capacitor/app", () => ({

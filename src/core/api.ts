@@ -1,3 +1,11 @@
+import { Capacitor } from "@capacitor/core";
+import {
+  androidCatalog,
+  catalogConnection,
+  searchNative,
+  resolveNative,
+  prepareNative,
+} from "./catalog";
 import { useSettings } from "./settings";
 import { snapshot, applySnapshot, db, persistMedia, saveTrack } from "./db";
 import {
@@ -10,7 +18,7 @@ function config() {
   const s = useSettings.getState();
   if (!s.serverUrl || !s.token)
     throw new Error(
-      "Подключи личный сервер в настройках — он открывает поиск и синхронизацию.",
+      "Для синхронизации подключи второе устройство в настройках.",
     );
   return { url: s.serverUrl.replace(/\/$/, ""), token: s.token };
 }
@@ -48,27 +56,35 @@ export async function searchRemote(
   source: "youtube" | "soundcloud",
   signal?: AbortSignal,
 ) {
+  if (androidCatalog()) return searchNative(q, source, signal);
   const data = await api<{ tracks: unknown[] }>(
     "/search?" + new URLSearchParams({ q, source }),
     { signal },
     90000,
+    await catalogConnection(),
   );
   return data.tracks.map((t) => trackSchema.parse(t));
 }
 export async function resolveLink(url: string) {
+  if (androidCatalog()) return resolveNative(url);
   const data = await api<{ track: unknown }>(
     "/resolve",
     { method: "POST", body: JSON.stringify({ url }) },
     90000,
+    await catalogConnection(),
   );
   return trackSchema.parse(data.track);
 }
 export async function streamUrl(track: Track): Promise<string> {
-  const { url } = config();
+  if (androidCatalog() && track.source !== "local") return prepareNative(track);
+  const connection =
+    track.source === "local" ? config() : await catalogConnection();
+  const { url } = connection;
   const data = await api<{ path: string }>(
     "/prepare",
     { method: "POST", body: JSON.stringify({ track }) },
     240000,
+    connection,
   );
   return `${url}${data.path}`;
 }
@@ -78,7 +94,10 @@ export async function downloadTrack(track: Track) {
     return;
   }
   const url = await streamUrl(track);
-  const res = await fetch(url, { signal: AbortSignal.timeout(240000) });
+  const res = await fetch(
+    url.startsWith("file:") ? Capacitor.convertFileSrc(url) : url,
+    { signal: AbortSignal.timeout(240000) },
+  );
   if (!res.ok) throw new Error("Не удалось сохранить аудио");
   const blob = await res.blob();
   await persistMedia(track.id, blob, true);

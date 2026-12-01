@@ -278,7 +278,7 @@ export async function createApp({
   app.use("/api", express.json({ limit: "32mb" }));
   app.get("/api/health", async (_req, res, next) => {
     try {
-      res.json({ version: "1.1.0", ...(await providerApi.capabilities()) });
+      res.json({ version: "1.2.0", ...(await providerApi.capabilities()) });
     } catch (e) {
       next(e);
     }

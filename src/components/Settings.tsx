@@ -138,155 +138,166 @@ export function Settings() {
         <div className="card-heading">
           <Server />
           <div>
-            <h2>Личный сервер</h2>
-            <p>Поиск YouTube и SoundCloud, аудио и синхронизация.</p>
+            <h2>Синхронизация между устройствами</h2>
+            <p>
+              Необязательно. Для поиска и прослушивания в приложении настройка
+              не нужна.
+            </p>
           </div>
           <span className={`status-dot ${status ? "connected" : ""}`} />
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            work("Проверяем подключение…", async () => {
-              const clean = validateServerAddress(url);
-              const old = { serverUrl: s.serverUrl, token: s.token };
-              s.set({ serverUrl: clean, token: token.trim() });
-              try {
-                const result = await checkServer();
-                setStatus(result);
-                const oldServer = old.serverUrl.replace(/\/$/, "");
-                if (oldServer !== clean || old.token !== token.trim()) {
-                  const media = await db.media.toArray();
-                  await db.media.bulkPut(
-                    media.map((m) => ({ ...m, uploaded: false })),
+        <details className="help-details">
+          <summary>Настроить синхронизацию библиотеки</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              work("Проверяем подключение…", async () => {
+                const clean = validateServerAddress(url);
+                const old = { serverUrl: s.serverUrl, token: s.token };
+                s.set({ serverUrl: clean, token: token.trim() });
+                try {
+                  const result = await checkServer();
+                  setStatus(result);
+                  const oldServer = old.serverUrl.replace(/\/$/, "");
+                  if (oldServer !== clean || old.token !== token.trim()) {
+                    const media = await db.media.toArray();
+                    await db.media.bulkPut(
+                      media.map((m) => ({ ...m, uploaded: false })),
+                    );
+                    s.set({ lastSync: 0 });
+                  }
+                  notify(
+                    result.providers && result.ffmpeg
+                      ? "Сервер подключён. Все источники готовы."
+                      : "Сервер подключён. Для поиска и аудио установи yt-dlp и ffmpeg.",
                   );
-                  s.set({ lastSync: 0 });
+                } catch (e) {
+                  s.set(old);
+                  setStatus(null);
+                  throw e;
                 }
-                notify(
-                  result.providers && result.ffmpeg
-                    ? "Сервер подключён. Все источники готовы."
-                    : "Сервер подключён. Для поиска и аудио установи yt-dlp и ffmpeg.",
-                );
-              } catch (e) {
-                s.set(old);
-                setStatus(null);
-                throw e;
-              }
-            });
-          }}
-        >
-          <label className="field">
-            Адрес сервера
-            <input
-              type="url"
-              placeholder="https://music.example.com"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              required
-              autoComplete="url"
-            />
-          </label>
-          <label className="field">
-            Ключ доступа
-            <div className="secret-input">
+              });
+            }}
+          >
+            <label className="field">
+              Адрес сервера
               <input
-                type={show ? "text" : "password"}
-                placeholder="Ключ из файла access-token"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
+                type="url"
+                placeholder="https://music.example.com"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
                 required
-                minLength={24}
-                autoComplete="off"
-                spellCheck={false}
+                autoComplete="url"
               />
+            </label>
+            <label className="field">
+              Ключ доступа
+              <div className="secret-input">
+                <input
+                  type={show ? "text" : "password"}
+                  placeholder="Ключ из файла access-token"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  required
+                  minLength={24}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={show ? "Скрыть ключ" : "Показать ключ"}
+                  onClick={() => setShow(!show)}
+                >
+                  {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </label>
+            <div className="button-row">
               <button
-                type="button"
-                className="icon-button"
-                aria-label={show ? "Скрыть ключ" : "Показать ключ"}
-                onClick={() => setShow(!show)}
+                className="primary-button"
+                disabled={!!busy}
+                type="submit"
               >
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                <Check size={17} />
+                Сохранить и проверить
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={!!busy || !s.serverUrl}
+                onClick={() =>
+                  work("Синхронизация…", () =>
+                    syncLibrary(setBusy).then(() =>
+                      notify("Библиотека синхронизирована"),
+                    ),
+                  )
+                }
+              >
+                <RefreshCw size={16} />
+                Синхронизировать
               </button>
             </div>
+          </form>
+          {busy && <Spinner label={busy} />}
+          <p className="subtle">
+            {s.lastSync
+              ? `Последняя синхронизация: ${new Date(s.lastSync).toLocaleString("ru")}`
+              : "Подключи один сервер на всех устройствах, чтобы переносить библиотеку."}
+          </p>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              checked={s.autoSync}
+              onChange={(e) => s.set({ autoSync: e.target.checked })}
+            />
+            Автоматическая синхронизация
           </label>
-          <div className="button-row">
-            <button className="primary-button" disabled={!!busy} type="submit">
-              <Check size={17} />
-              Сохранить и проверить
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={!!busy || !s.serverUrl}
-              onClick={() =>
-                work("Синхронизация…", () =>
-                  syncLibrary(setBusy).then(() =>
-                    notify("Библиотека синхронизирована"),
-                  ),
-                )
-              }
-            >
-              <RefreshCw size={16} />
-              Синхронизировать
-            </button>
-          </div>
-        </form>
-        {busy && <Spinner label={busy} />}
-        <p className="subtle">
-          {s.lastSync
-            ? `Последняя синхронизация: ${new Date(s.lastSync).toLocaleString("ru")}`
-            : "Подключи один сервер на всех устройствах, чтобы переносить библиотеку."}
-        </p>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={s.autoSync}
-            onChange={(e) => s.set({ autoSync: e.target.checked })}
-          />
-          Автоматическая синхронизация
-        </label>
-        <p className="subtle">
-          При открытии и каждые две минуты, пока приложение на экране.
-          Передаются также импортированные аудиофайлы.
-        </p>
-        {s.syncError && (
-          <p role="status" className="subtle">
-            Синхронизация: {s.syncError}. Следующая попытка — автоматически или
-            кнопкой выше.
+          <p className="subtle">
+            При открытии и каждые две минуты, пока приложение на экране.
+            Передаются также импортированные аудиофайлы.
           </p>
-        )}
-        {status && (
-          <div className="connection-checks">
-            <span className="badge">
-              <Check size={12} />
-              Библиотека
-            </span>
-            <span className={`badge ${!status.providers ? "warning" : ""}`}>
-              yt-dlp: {status.providers ? "готов" : "не установлен"}
-            </span>
-            <span className={`badge ${!status.ffmpeg ? "warning" : ""}`}>
-              ffmpeg: {status.ffmpeg ? "готов" : "не установлен"}
-            </span>
-          </div>
-        )}
-        <details className="help-details">
-          <summary>Как подключить другие устройства</summary>
-          <p>
-            Запусти сервер Поля на постоянно доступном компьютере или VPS. Для
-            доступа через интернет нужен HTTPS; дома можно подключиться по
-            Wi-Fi. Введи один и тот же адрес и ключ на всех устройствах и нажми
-            «Синхронизировать».
-          </p>
-          <p>
-            Десктопное приложение запускает личный сервер на этом компьютере
-            автоматически. Его адрес 127.0.0.1 доступен только здесь. Инструкция
-            по удалённому доступу и Docker находится в README проекта. Для
-            подключения по Wi-Fi включи доступ в разделе ниже.
-          </p>
-          <p>
-            YouTube и SoundCloud подключаются через неофициальный адаптер
-            yt-dlp. Приватные, защищённые и регионально недоступные треки могут
-            не воспроизводиться. Обновление yt-dlp выполняется на сервере.
-          </p>
+          {s.syncError && (
+            <p role="status" className="subtle">
+              Синхронизация: {s.syncError}. Следующая попытка — автоматически
+              или кнопкой выше.
+            </p>
+          )}
+          {status && (
+            <div className="connection-checks">
+              <span className="badge">
+                <Check size={12} />
+                Библиотека
+              </span>
+              <span className={`badge ${!status.providers ? "warning" : ""}`}>
+                yt-dlp: {status.providers ? "готов" : "не установлен"}
+              </span>
+              <span className={`badge ${!status.ffmpeg ? "warning" : ""}`}>
+                ffmpeg: {status.ffmpeg ? "готов" : "не установлен"}
+              </span>
+            </div>
+          )}
+          <details className="help-details">
+            <summary>Как подключить другие устройства</summary>
+            <p>
+              Запусти сервер Поля на постоянно доступном компьютере или VPS. Для
+              доступа через интернет нужен HTTPS; дома можно подключиться по
+              Wi-Fi. Введи один и тот же адрес и ключ на всех устройствах и
+              нажми «Синхронизировать».
+            </p>
+            <p>
+              Десктопное приложение запускает личный сервер на этом компьютере
+              автоматически. Его адрес 127.0.0.1 доступен только здесь.
+              Инструкция по удалённому доступу и Docker находится в README
+              проекта. Для подключения по Wi-Fi включи доступ в разделе ниже.
+            </p>
+            <p>
+              YouTube и SoundCloud подключаются через неофициальный адаптер
+              yt-dlp. Приватные, защищённые и регионально недоступные треки
+              могут не воспроизводиться. Обработчик встроен в приложение;
+              обновляй Поле для получения исправлений источников.
+            </p>
+          </details>
         </details>
       </section>
       <DesktopNetwork />
@@ -420,19 +431,20 @@ export function Settings() {
         <p>
           <strong>Твоё пространство остаётся твоим.</strong>
           <br />
-          Без рекламы и встроенной аналитики. Данные отправляются только на
-          подключённый сервер и к выбранному музыкальному источнику. Обложки
-          внешних треков загружаются с серверов источника.
+          Без рекламы и встроенной аналитики. Данные отправляются только
+          выбранному музыкальному источнику. При включённой синхронизации данные
+          также передаются на подключённое устройство. Обложки внешних треков
+          загружаются с серверов источника.
         </p>
       </div>
       <p className="version">
-        ПОЛЕ · 1.1.0{" "}
+        ПОЛЕ · 1.2.0{" "}
         <a
-          href="https://github.com/yt-dlp/yt-dlp"
+          href="https://github.com/amurapan/scpole/blob/main/THIRD-PARTY.md"
           target="_blank"
           rel="noreferrer"
         >
-          Об адаптере источников <ExternalLink size={12} />
+          Исходники и лицензии <ExternalLink size={12} />
         </a>
       </p>
     </div>

@@ -1,3 +1,4 @@
+import { androidCatalog, nativeQueueUrl } from "./catalog";
 import { create } from "zustand";
 import {
   Capacitor,
@@ -178,6 +179,14 @@ async function load(index: number, startAt = 0) {
         const m = media[i];
         let uri = m?.nativeUri;
         if (m && !uri) uri = await persistMedia(t.id, m.blob, m.uploaded);
+        if (
+          !uri &&
+          i !== index &&
+          androidCatalog() &&
+          navigator.onLine &&
+          t.source !== "local"
+        )
+          uri = nativeQueueUrl(t);
         if (!uri && i !== index) remote.push(t);
         tracks.push({
           id: t.id,
@@ -206,7 +215,9 @@ async function load(index: number, startAt = 0) {
             queue: available.map((i) => s.queue[i]),
             index: nativeIndex,
           });
-          notify("Сервер недоступен. В очереди осталась доступная музыка.");
+          notify(
+            "Часть треков недоступна. В очереди осталась доступная музыка.",
+          );
         }
       }
       if (ticket !== generation) return;

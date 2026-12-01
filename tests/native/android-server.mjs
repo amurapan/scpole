@@ -22,6 +22,9 @@ try {
     .filter({ visible: true })
     .click();
   await page
+    .getByText("Настроить синхронизацию библиотеки", { exact: true })
+    .click();
+  await page
     .getByLabel("Адрес сервера", { exact: true })
     .fill("http://10.0.2.2:47833");
   await page.getByLabel("Ключ доступа", { exact: true }).fill(token);

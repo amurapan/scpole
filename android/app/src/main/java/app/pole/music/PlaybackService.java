@@ -1,6 +1,11 @@
 package app.pole.music;
 
 import android.app.PendingIntent;
+import android.net.Uri;
+import java.io.IOException;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
@@ -31,7 +36,12 @@ public class PlaybackService extends MediaSessionService {
     @Override public void onCreate() {
         super.onCreate();
         active = new WeakReference<>(this);
-        ExoPlayer player = new ExoPlayer.Builder(this).build();
+        ResolvingDataSource.Factory data = new ResolvingDataSource.Factory(new DefaultDataSource.Factory(this), spec -> {
+            if (!"pole".equals(spec.uri.getScheme())) return spec;
+            try { return spec.withUri(Uri.fromFile(CatalogEngine.prepare(this, spec.uri.getQueryParameter("url")))); }
+            catch (Exception e) { throw new IOException(e.getMessage(), e); }
+        });
+        ExoPlayer player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(data)).build();
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.setWakeMode(C.WAKE_MODE_NETWORK);

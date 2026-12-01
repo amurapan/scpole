@@ -1,3 +1,4 @@
+import { hasBuiltInCatalog } from "./core/catalog";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -24,7 +25,6 @@ import {
   ChevronLeft,
   Headphones,
   ListMusic,
-  Cloud,
   WifiOff,
   Pencil,
   Trash2,
@@ -111,7 +111,7 @@ export default function App() {
   const [view, setView] = useState<View>("home");
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<"library" | "youtube" | "soundcloud">(
-    "library",
+    "youtube",
   );
   const [results, setResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
@@ -307,13 +307,11 @@ export default function App() {
     setSource("youtube");
     setView("search");
     setQuery(tag);
-    setSearched(false);
-    setResults([]);
-    setSearchError(
-      "Нажми Enter или кнопку поиска, чтобы найти музыку по этому настроению.",
-    );
-    searchInput.current?.focus();
+    window.setTimeout(() => {
+      void doSearch(tag, "youtube");
+    }, 0);
   }
+
   let list = tracks;
   if (view === "favorites") list = likes;
   if (view === "offline") list = tracks.filter((t) => offlineIds.has(t.id));
@@ -594,7 +592,7 @@ export default function App() {
                     onClick={() =>
                       tracks.length
                         ? task(() => playQueue(likes.length ? likes : tracks))
-                        : fileInput.current?.click()
+                        : nav("search")
                     }
                   >
                     {tracks.length ? (
@@ -602,9 +600,7 @@ export default function App() {
                     ) : (
                       <Plus size={18} />
                     )}{" "}
-                    {tracks.length
-                      ? "Включить мою музыку"
-                      : "Добавить свою музыку"}
+                    {tracks.length ? "Включить мою музыку" : "Найти музыку"}
                   </button>
                   <span className="hero-footnote">
                     <Headphones size={13} />
@@ -807,19 +803,7 @@ export default function App() {
                   Найти
                 </button>
               </div>
-              {source !== "library" && !prefs.serverUrl ? (
-                <Empty icon={<Cloud />} title="Подключи свой источник">
-                  Личный сервер ищет музыку и передаёт аудио прямо в плеер Поля.
-                  <br />
-                  <button
-                    className="primary-button"
-                    onClick={() => nav("settings")}
-                  >
-                    <SettingsIcon size={16} />
-                    Подключить сервер
-                  </button>
-                </Empty>
-              ) : searching ? (
+              {searching ? (
                 <div className="search-loading">
                   <Spinner
                     label={`Ищем в ${source === "youtube" ? "YouTube" : "SoundCloud"}…`}
@@ -839,7 +823,7 @@ export default function App() {
               ) : searchError ? (
                 <div className="search-error" role="status">
                   <p>{searchError}</p>
-                  {prefs.serverUrl && (
+                  {(hasBuiltInCatalog() || prefs.serverUrl) && (
                     <button
                       className="secondary-button"
                       onClick={() => doSearch()}
@@ -1380,8 +1364,8 @@ export default function App() {
               />
             </label>
             <p className="subtle">
-              Трек будет играть в собственном плеере Поля. Для обработки ссылки
-              нужен подключённый личный сервер.
+              Трек будет играть в собственном плеере Поля. В приложении для
+              Android и компьютера ничего подключать не нужно.
             </p>
             <button
               className="primary-button full-width"
@@ -1397,7 +1381,7 @@ export default function App() {
                 </>
               )}
             </button>
-            {!prefs.serverUrl && (
+            {!hasBuiltInCatalog() && !prefs.serverUrl && (
               <button
                 type="button"
                 className="text-button centered"

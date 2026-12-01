@@ -107,3 +107,63 @@ test("personal daily mix plays and can be saved as an ordinary playlist", async 
     page.locator(".main-content").getByText(/^Мой микс ·/),
   ).toBeVisible();
 });
+
+test("first desktop launch searches YouTube and plays without opening connection settings", async ({
+  page,
+}) => {
+  const audio = await readFile("tests/fixtures/Field.wav");
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "poleDesktop", {
+      value: {
+        bootstrap: async () => ({
+          serverUrl: "http://127.0.0.1:47839",
+          token: "pole-test-key-with-at-least-24-characters",
+        }),
+      },
+    });
+  });
+  await page.route("**/api/search?*", async (route) => {
+    expect(new URL(route.request().url()).searchParams.get("source")).toBe(
+      "youtube",
+    );
+    await route.fulfill({
+      json: {
+        tracks: [
+          {
+            id: "youtube_BaW_jenozKc",
+            title: "Музыка сразу",
+            artist: "Test",
+            album: "",
+            genre: "",
+            duration: 6,
+            source: "youtube",
+            sourceUrl: "https://www.youtube.com/watch?v=BaW_jenozKc",
+            liked: false,
+            addedAt: 1,
+            updatedAt: 1,
+            deleted: false,
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/prepare", (route) =>
+    route.fulfill({ json: { path: "/media/fixture" } }),
+  );
+  await page.route("**/media/fixture", (route) =>
+    route.fulfill({ body: audio, contentType: "audio/wav" }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Найти музыку", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Подключить сервер" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Поиск музыки").fill("Музыка сразу");
+  await page.getByLabel("Поиск музыки").press("Enter");
+  await page
+    .getByRole("button", { name: "Воспроизвести Музыка сразу", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Пауза", exact: true }),
+  ).toBeVisible();
+});
