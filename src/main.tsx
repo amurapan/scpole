@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "@fontsource-variable/manrope";
 import "./styles.css";
+import "./material.css";
 import { Capacitor } from "@capacitor/core";
 class ErrorBoundary extends Component<
   { children: ReactNode },

@@ -5,6 +5,8 @@ import {
   searchNative,
   resolveNative,
   prepareNative,
+  nativeQueueUrl,
+  warmNative,
 } from "./catalog";
 import { useSettings } from "./settings";
 import { snapshot, applySnapshot, db, persistMedia, saveTrack } from "./db";
@@ -76,12 +78,13 @@ export async function resolveLink(url: string) {
   return trackSchema.parse(data.track);
 }
 export async function streamUrl(track: Track): Promise<string> {
-  if (androidCatalog() && track.source !== "local") return prepareNative(track);
+  if (androidCatalog() && track.source !== "local")
+    return nativeQueueUrl(track);
   const connection =
     track.source === "local" ? config() : await catalogConnection();
   const { url } = connection;
   const data = await api<{ path: string }>(
-    "/prepare",
+    track.source === "local" ? "/prepare" : "/stream",
     { method: "POST", body: JSON.stringify({ track }) },
     240000,
     connection,
@@ -89,11 +92,25 @@ export async function streamUrl(track: Track): Promise<string> {
   return `${url}${data.path}`;
 }
 export async function downloadTrack(track: Track) {
+  if (track.source === "spotify")
+    throw Error("Сначала найди доступную запись на YouTube/SoundCloud");
   if (await db.media.get(track.id)) {
     await saveTrack(track);
     return;
   }
-  const url = await streamUrl(track);
+  let url: string;
+  if (androidCatalog() && track.source !== "local")
+    url = await prepareNative(track);
+  else {
+    const connection = await catalogConnection();
+    const result = await api<{ path: string }>(
+      "/prepare",
+      { method: "POST", body: JSON.stringify({ track }) },
+      240000,
+      connection,
+    );
+    url = connection.url + result.path;
+  }
   const res = await fetch(
     url.startsWith("file:") ? Capacitor.convertFileSrc(url) : url,
     { signal: AbortSignal.timeout(240000) },
@@ -198,5 +215,30 @@ async function performSync(progress: (s: string) => void) {
             : "Не удалось синхронизировать",
       });
     throw error;
+  }
+}
+
+const warmed = new Map<string, number>();
+let warming = 0;
+export async function warmTrack(track: Track) {
+  if (
+    track.source === "local" ||
+    track.source === "spotify" ||
+    !navigator.onLine ||
+    warming >= 2 ||
+    Date.now() - (warmed.get(track.id) || 0) < 90000
+  )
+    return;
+  warmed.set(track.id, Date.now());
+  while (warmed.size > 100) warmed.delete(warmed.keys().next().value!);
+  warming++;
+  try {
+    if (await db.media.get(track.id)) return;
+    if (androidCatalog()) await warmNative(track);
+    else await streamUrl(track);
+  } catch {
+    warmed.delete(track.id);
+  } finally {
+    warming--;
   }
 }

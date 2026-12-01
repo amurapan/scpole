@@ -71,8 +71,10 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
       </button>
       <button
         className="play-button"
-        aria-label={s.playing ? "Пауза" : "Воспроизвести"}
-        disabled={!track || s.busy}
+        aria-label={
+          s.busy ? "Отменить загрузку" : s.playing ? "Пауза" : "Воспроизвести"
+        }
+        disabled={!track}
         onClick={() => task(togglePlay)}
       >
         {s.busy ? (

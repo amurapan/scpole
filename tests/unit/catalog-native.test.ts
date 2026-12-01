@@ -26,7 +26,10 @@ it("Android searches and plays through its native provider with empty server set
     native.prepare.mockResolvedValue({ uri: "file:///data/cache/track.mp3" });
     const [track] = await searchRemote("test", "youtube");
     expect(track.id).toBe("youtube_BaW_jenozKc");
-    expect(await streamUrl(track)).toBe("file:///data/cache/track.mp3");
+    expect(await streamUrl(track)).toBe(
+      "pole://audio?url=" + encodeURIComponent(track.sourceUrl!),
+    );
+    expect(native.prepare).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();

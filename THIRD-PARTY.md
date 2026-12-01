@@ -4,6 +4,7 @@ The MIT license at the repository root applies to original Pole source code, not
 
 - React / React DOM, Vite, TypeScript, Electron, Express, Dexie, Zustand, Capacitor, fflate: see the license included in each installed npm package. Package versions are locked in `package-lock.json`.
 - Lucide icons: ISC, https://lucide.dev/license.
+- hls.js (desktop HLS streaming): Apache-2.0, https://github.com/video-dev/hls.js, license bundled in `public/HLS-LICENSE.txt`.
 - Manrope font: SIL Open Font License 1.1, included in `node_modules/@fontsource-variable/manrope/LICENSE` and `public/Manrope-OFL.txt`.
 - Android provider wrapper: youtubedl-android 0.18.1, GPL-3.0, https://github.com/yausername/youtubedl-android/tree/0.18.1. Its license is included in `licenses/GPL-3.0.txt`. The combined Android application is distributed under GPL-3.0; original Pole source remains additionally available under MIT. The wrapper bundles Python, yt-dlp and QuickJS; FFmpeg is bundled by its matching ffmpeg module. Source and reproducible native build instructions: https://github.com/yausername/youtubedl-android/blob/0.18.1/BUILD_PYTHON.md and https://github.com/yausername/youtubedl-android/blob/0.18.1/BUILD_FFMPEG.md.
 - AndroidX Media3: Apache License 2.0, https://github.com/androidx/media.

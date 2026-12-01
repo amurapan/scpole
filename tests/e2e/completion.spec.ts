@@ -34,7 +34,7 @@ test("saving an online search result makes it playable in the offline library", 
   await page.route("**/api/search?*", (route) =>
     route.fulfill({ json: { tracks: [track] } }),
   );
-  await page.route("**/api/prepare", (route) =>
+  await page.route(/\/api\/(prepare|stream)$/, (route) =>
     route.fulfill({ json: { path: "/media/fixture" } }),
   );
   await page.route("**/media/fixture", (route) =>
@@ -147,7 +147,7 @@ test("first desktop launch searches YouTube and plays without opening connection
       },
     });
   });
-  await page.route("**/api/prepare", (route) =>
+  await page.route(/\/api\/(prepare|stream)$/, (route) =>
     route.fulfill({ json: { path: "/media/fixture" } }),
   );
   await page.route("**/media/fixture", (route) =>

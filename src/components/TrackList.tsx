@@ -18,7 +18,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, toggleLike } from "../core/db";
 import { type Track, formatTime, sourceNames } from "../core/model";
 import { playQueue, usePlayer, addToQueue } from "../core/player";
-import { downloadTrack } from "../core/api";
+import { downloadTrack, warmTrack } from "../core/api";
 import { task, notify } from "../core/ui";
 import { Cover, Modal } from "./common";
 export type TrackAction = (
@@ -66,12 +66,16 @@ export function TrackList({
           return (
             <div
               className={`track-row ${active ? "active" : ""}`}
+              onPointerEnter={() => void warmTrack(track)}
+              onFocus={() => void warmTrack(track)}
+              onTouchStart={() => void warmTrack(track)}
               role="listitem"
               key={`${track.id}-${i}`}
             >
               <button
                 className="track-number"
                 aria-label={`Воспроизвести ${track.title}`}
+                disabled={track.source === "spotify"}
                 onClick={() => task(() => playQueue(tracks, i))}
               >
                 {active && s.playing ? (
@@ -89,6 +93,7 @@ export function TrackList({
               </button>
               <button
                 className="track-info"
+                disabled={track.source === "spotify"}
                 onClick={() => task(() => playQueue(tracks, i))}
                 title={`${track.title} — ${track.artist}`}
               >
@@ -98,6 +103,7 @@ export function TrackList({
                   <small>
                     {downloaded.has(track.id) && <Download size={11} />}{" "}
                     {track.artist}
+                    {track.source === "spotify" && " · Нет найденной записи"}
                   </small>
                 </span>
               </button>
@@ -144,6 +150,7 @@ export function TrackList({
           </div>
           <div className="action-list">
             <button
+              disabled={menu.source === "spotify"}
               onClick={() => {
                 task(() => addToQueue(menu, true));
                 setMenu(null);
@@ -154,6 +161,7 @@ export function TrackList({
               Играть следующим
             </button>
             <button
+              disabled={menu.source === "spotify"}
               onClick={() => {
                 task(() => addToQueue(menu));
                 setMenu(null);
@@ -173,7 +181,11 @@ export function TrackList({
               Добавить в плейлист
             </button>
             <button
-              disabled={downloaded.has(menu.id) || saving === menu.id}
+              disabled={
+                menu.source === "spotify" ||
+                downloaded.has(menu.id) ||
+                saving === menu.id
+              }
               onClick={() => {
                 setSaving(menu.id);
                 task(async () => {
@@ -203,6 +215,12 @@ export function TrackList({
               <Pencil />
               Редактировать информацию
             </button>
+            {menu.originalUrl && (
+              <a href={menu.originalUrl} target="_blank" rel="noreferrer">
+                <ExternalLink />
+                Оригинал в Spotify
+              </a>
+            )}
             {menu.sourceUrl && (
               <a href={menu.sourceUrl} target="_blank" rel="noreferrer">
                 <ExternalLink />

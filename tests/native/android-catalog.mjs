@@ -1,26 +1,78 @@
 // Live provider test on an explicitly selected disposable Android emulator.
 // No Pole server, API key, seeded results, or playback mock is used.
-import { _android, expect } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 const serial = process.env.ANDROID_SERIAL;
 if (!serial) throw Error("Set ANDROID_SERIAL to a disposable test emulator");
 const adb = (...args) =>
   execFileSync("adb", ["-s", serial, ...args], { encoding: "utf8" }).trim();
-const device = (await _android.devices()).find((d) => d.serial() === serial);
-if (!device) throw Error("Test device unavailable");
+let browser, forward;
 try {
   adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
   adb("shell", "wm", "dismiss-keyguard");
   adb("shell", "am", "force-stop", "app.pole.music");
   adb("shell", "am", "start", "-n", "app.pole.music/.MainActivity");
-  const page = await (await device.webView({ pkg: "app.pole.music" })).page();
+  for (let n = 0; n < 30; n++) {
+    try {
+      if (adb("shell", "pidof", "app.pole.music")) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  const pid = adb("shell", "pidof", "app.pole.music");
+  forward = adb(
+    "forward",
+    "tcp:0",
+    `localabstract:webview_devtools_remote_${pid}`,
+  );
+  for (let n = 0; n < 60; n++) {
+    try {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${forward}`, {
+        timeout: 3000,
+        noDefaults: true,
+      });
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  if (!browser) throw Error("Android WebView debugger did not start");
+  const page = browser.contexts()[0].pages()[0];
   page.setDefaultTimeout(120000);
+  await page
+    .getByRole("heading", { name: "На твоей волне.", exact: true })
+    .waitFor({ timeout: 60000 });
+  console.log("Android UI ready");
   await page.evaluate(() => localStorage.removeItem("pole-settings"));
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Найти музыку", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Найти музыку", exact: true }).click();
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("pole-music");
+        request.onsuccess = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains("media")) {
+            db.close();
+            resolve();
+            return;
+          }
+          const tx = db.transaction("media", "readwrite");
+          tx.objectStore("media").clear();
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = reject;
+        };
+        request.onerror = reject;
+      }),
+  );
+  console.log("Offline test cache cleared");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  console.log("Android UI reloaded");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Поиск", exact: true })
+    .filter({ visible: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Подключить сервер", exact: true }),
   ).toHaveCount(0);
@@ -41,13 +93,12 @@ try {
       ).data,
     ),
   );
-  const prepared = await page.evaluate(async () =>
-    window.Capacitor.Plugins.PoleCatalog.prepare({
-      url: "https://www.youtube.com/watch?v=BB49x_uMlGA",
-    }),
-  );
-  if (!prepared.uri.startsWith("file://"))
-    throw Error("Expected audio prepared on the phone");
+  const startedAt = Date.now();
+  const prepared = {
+    uri:
+      "pole://audio?url=" +
+      encodeURIComponent("https://www.youtube.com/watch?v=BB49x_uMlGA"),
+  };
   await page.evaluate(
     async ({ uri, title }) =>
       window.Capacitor.Plugins.PoleAudio.setQueue({
@@ -68,11 +119,11 @@ try {
   await expect
     .poll(
       () => page.evaluate(() => window.Capacitor.Plugins.PoleAudio.getState()),
-      { timeout: 30000 },
+      { timeout: 120000 },
     )
     .toMatchObject({ playing: true });
   console.log(
-    "PASS: YouTube audio downloaded and played locally without any Pole server",
+    `PASS: YouTube stream started in ${((Date.now() - startedAt) / 1000).toFixed(1)}s without downloading a complete track`,
   );
   adb("shell", "input", "keyevent", "KEYCODE_SLEEP");
   await new Promise((r) => setTimeout(r, 4000));
@@ -82,8 +133,19 @@ try {
     throw Error("Not playing with screen off");
   adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
   adb("shell", "wm", "dismiss-keyguard");
+  const stats = await page.evaluate(() =>
+    window.Capacitor.Plugins.PoleAudio.getListening(),
+  );
+  if (
+    !stats.records.some(
+      (row) => row.trackId === "youtube_BB49x_uMlGA" && row.seconds > 2,
+    )
+  )
+    throw Error("Background listening was not counted");
   await page.evaluate(() => window.Capacitor.Plugins.PoleAudio.stop());
-  console.log("PASS: screen-off playback");
+  console.log(
+    "PASS: screen-off playback and actual background listening statistics",
+  );
   await page.evaluate(() =>
     window.Capacitor.Plugins.PoleAudio.setQueue({
       tracks: [
@@ -139,7 +201,22 @@ try {
       { timeout: 260000 },
     )
     .toMatchObject({ playing: true });
-  console.log("PASS: SoundCloud search and playback from the actual search UI");
+  await page.evaluate(() =>
+    window.Capacitor.Plugins.PoleAudio.seek({ position: 10 }),
+  );
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          async () =>
+            (await window.Capacitor.Plugins.PoleAudio.getState()).position,
+        ),
+      { timeout: 30000 },
+    )
+    .toBeGreaterThan(10);
+  console.log(
+    "PASS: SoundCloud search, streaming and seek from the actual search UI",
+  );
   await page.evaluate(() => window.Capacitor.Plugins.PoleAudio.pause());
   const row = page.locator(".track-row").nth(shortest.index);
   await row.locator('button[aria-label^="Действия:"]').click();
@@ -181,5 +258,6 @@ try {
 } finally {
   adb("shell", "svc", "wifi", "enable");
   adb("shell", "svc", "data", "enable");
-  await device.close();
+  await browser?.close();
+  if (forward) adb("forward", "--remove", `tcp:${forward}`);
 }

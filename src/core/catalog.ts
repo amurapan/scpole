@@ -3,6 +3,15 @@ import { normalizeProviderUrl, trackSchema, type Track } from "./model";
 import { useSettings } from "./settings";
 
 interface CatalogPlugin {
+  warm(options: { url: string }): Promise<void>;
+  getPalette(options: {
+    dark: boolean;
+  }): Promise<{ colors: Record<string, string> }>;
+  playlist(options: {
+    url: string;
+    offset: number;
+    requestId: string;
+  }): Promise<{ data: string }>;
   search(options: {
     query: string;
     source: string;
@@ -145,4 +154,32 @@ export async function prepareNative(track: Track) {
 export function nativeQueueUrl(track: Track) {
   if (!track.sourceUrl || !normalizeProviderUrl(track.sourceUrl)) return "";
   return `pole://audio?url=${encodeURIComponent(track.sourceUrl)}`;
+}
+
+export async function playlistNative(
+  url: string,
+  offset: number,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
+  const requestId = crypto.randomUUID();
+  const cancel = () => {
+    void native.cancel({ requestId }).catch(() => {});
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    const result = await native.playlist({ url, offset, requestId });
+    signal?.throwIfAborted();
+    return JSON.parse(result.data);
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+export function systemPalette(dark: boolean) {
+  return native.getPalette({ dark });
+}
+
+export function warmNative(track: Track) {
+  return native.warm({ url: track.sourceUrl! });
 }

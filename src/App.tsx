@@ -1,3 +1,8 @@
+import { PlaylistImport } from "./components/PlaylistImport";
+import { Recap } from "./components/Recap";
+import { usePlaylistRefresh } from "./core/playlist-refresh";
+import { fetchPlaylist, saveImportedPlaylist } from "./core/playlist-import";
+import { useMaterialTheme } from "./core/material-theme";
 import { hasBuiltInCatalog } from "./core/catalog";
 import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -29,6 +34,7 @@ import {
   Pencil,
   Trash2,
   LoaderCircle,
+  Sparkles,
 } from "lucide-react";
 import { db, createPlaylist, deleteTrack, saveTrack } from "./core/db";
 import {
@@ -71,6 +77,7 @@ type View =
   | "favorites"
   | "offline"
   | "settings"
+  | "recap"
   | `playlist:${string}`;
 type Dialog =
   | { type: "create"; track?: Track }
@@ -79,6 +86,7 @@ type Dialog =
   | { type: "rename"; playlist: Playlist }
   | { type: "deletePlaylist"; playlist: Playlist }
   | { type: "eq" }
+  | { type: "importPlaylist" }
   | null;
 const moods = [
   {
@@ -108,6 +116,8 @@ const moods = [
 ];
 export default function App() {
   useAutoSync();
+  usePlaylistRefresh();
+  useMaterialTheme();
   const [view, setView] = useState<View>("home");
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<"library" | "youtube" | "soundcloud">(
@@ -242,6 +252,9 @@ export default function App() {
     setSearched(false);
     setResults([]);
     setSearchError("");
+    if (source !== "library" && query.trim().length >= 2)
+      void doSearch(query, source);
+    // Changing the source repeats the current query; typing alone does not submit it.
   }, [source]);
   const open = (d: Dialog) => {
     setDialog(d);
@@ -307,9 +320,7 @@ export default function App() {
     setSource("youtube");
     setView("search");
     setQuery(tag);
-    window.setTimeout(() => {
-      void doSearch(tag, "youtube");
-    }, 0);
+    if (source === "youtube") void doSearch(tag, "youtube");
   }
 
   let list = tracks;
@@ -406,6 +417,7 @@ export default function App() {
               { id: "library", label: "Медиатека", icon: Library },
               { id: "favorites", label: "Любимые треки", icon: Heart },
               { id: "offline", label: "Без интернета", icon: Download },
+              { id: "recap", label: "Моё Поле", icon: Sparkles },
             ] as const
           ).map((n) => (
             <button
@@ -664,6 +676,30 @@ export default function App() {
                   <ArrowUpRight size={18} />
                 </button>
               </div>
+              <div className="feature-grid">
+                <button
+                  className="feature-card"
+                  onClick={() => open({ type: "importPlaylist" })}
+                >
+                  <Download />
+                  <span>
+                    <strong>Вся коллекция рядом</strong>
+                    <small>Импорт из YouTube, SoundCloud и Spotify</small>
+                  </span>
+                  <ArrowRight />
+                </button>
+                <button
+                  className="feature-card recap-entry"
+                  onClick={() => nav("recap")}
+                >
+                  <Sparkles />
+                  <span>
+                    <strong>Моё Поле</strong>
+                    <small>Твои минуты, исполнители и итоги года</small>
+                  </span>
+                  <ArrowRight />
+                </button>
+              </div>
               <PersonalMixes tracks={tracks} history={history} />
               <section>
                 <div className="section-heading">
@@ -775,6 +811,7 @@ export default function App() {
               </div>
             </>
           )}
+          {view === "recap" && <Recap />}
           {view === "search" && (
             <>
               <div className="page-title">
@@ -886,6 +923,57 @@ export default function App() {
                 ))}
               </div>
             </>
+          )}
+          {playlist?.external && (
+            <div className="playlist-import-tools">
+              <span className="badge">Из {playlist.external.source}</span>
+              <button
+                className="secondary-button"
+                disabled={syncing}
+                onClick={() =>
+                  task(async () => {
+                    setSyncing(true);
+                    try {
+                      const p = await fetchPlaylist(playlist.external!.url);
+                      await saveImportedPlaylist(
+                        p,
+                        playlist.external!.autoRefresh,
+                        playlist.id,
+                      );
+                      notify("Новые треки добавлены");
+                    } finally {
+                      setSyncing(false);
+                    }
+                  })
+                }
+              >
+                <RefreshCw size={16} />
+                Обновить из источника
+              </button>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={playlist.external.autoRefresh}
+                  onChange={(e) =>
+                    task(() =>
+                      db.playlists
+                        .update(playlist.id, {
+                          external: {
+                            ...playlist.external!,
+                            autoRefresh: e.target.checked,
+                          },
+                          updatedAt: Date.now(),
+                        })
+                        .then(() => {}),
+                    )
+                  }
+                />
+                Проверять автоматически
+              </label>
+              <span className="subtle">
+                Обновление добавляет новые треки, не удаляя твои.
+              </span>
+            </div>
           )}
           {["library", "favorites", "offline"].includes(view) ||
           view.startsWith("playlist:") ? (
@@ -1307,6 +1395,15 @@ export default function App() {
           </form>
         </Modal>
       )}
+      {dialog?.type === "importPlaylist" && (
+        <PlaylistImport
+          onClose={() => setDialog(null)}
+          onImported={(id) => {
+            setDialog(null);
+            nav(`playlist:${id}`);
+          }}
+        />
+      )}
       {dialog?.type === "link" && (
         <Modal
           title="Добавить музыку"
@@ -1331,7 +1428,14 @@ export default function App() {
               <ArrowUpRight size={18} />
             </button>
           </div>
-          <div className="divider-label">ИЛИ ПО ССЫЛКЕ</div>
+          <button
+            className="secondary-button full-width"
+            onClick={() => open({ type: "importPlaylist" })}
+          >
+            <ListMusic size={18} />
+            Импортировать плейлист
+          </button>
+          <div className="divider-label">ИЛИ ОТДЕЛЬНЫЙ ТРЕК</div>
           <form
             onSubmit={(e) => {
               e.preventDefault();

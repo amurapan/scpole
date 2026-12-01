@@ -9,6 +9,7 @@ export interface Settings {
   eq: number[];
   eqEnabled: boolean;
   theme: "dark" | "light";
+  colorTheme: "system" | "lavender" | "mint" | "peach";
   lastSync: number;
   autoSync: boolean;
   syncError: string;
@@ -26,6 +27,7 @@ export const useSettings = create<Settings>()(
       eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       eqEnabled: false,
       theme: "dark",
+      colorTheme: "system",
       lastSync: 0,
       autoSync: true,
       syncError: "",

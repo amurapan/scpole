@@ -1,3 +1,5 @@
+import Hls from "hls.js";
+import { addListening, type ListeningDay } from "./recap";
 import { androidCatalog, nativeQueueUrl } from "./catalog";
 import { create } from "zustand";
 import {
@@ -8,7 +10,7 @@ import {
 import { App as NativeApp } from "@capacitor/app";
 import { db, recordPlay, saveTrack, persistMedia } from "./db";
 import { type Track, shuffled, trackSchema } from "./model";
-import { streamUrl, api } from "./api";
+import { streamUrl, api, warmTrack } from "./api";
 import { useSettings, EQ_FREQUENCIES } from "./settings";
 import { notify } from "./ui";
 interface NativeSong {
@@ -17,8 +19,10 @@ interface NativeSong {
   title: string;
   artist: string;
   artwork?: string;
+  genre?: string;
 }
 interface NativeState {
+  buffering?: boolean;
   trackIds?: string[];
   index: number;
   position: number;
@@ -27,6 +31,7 @@ interface NativeState {
   error?: string;
 }
 interface NativeAudioPlugin {
+  getListening(): Promise<{ records: ListeningDay[] }>;
   setQueue(o: {
     tracks: NativeSong[];
     index: number;
@@ -90,6 +95,7 @@ export const usePlayer = create<PlayerState>((set) => ({
   set,
 }));
 export const audio = typeof Audio !== "undefined" ? new Audio() : null;
+let hls: Hls | undefined;
 let generation = 0;
 let objectUrl: string | undefined;
 let loadedId: string | undefined;
@@ -133,6 +139,10 @@ function mediaSession(track: Track) {
   });
 }
 async function resolveAudio(track: Track): Promise<string> {
+  if (track.source === "spotify")
+    throw Error(
+      "Запись ещё не найдена на YouTube/SoundCloud. Открой оригинал Spotify из меню трека.",
+    );
   const media = await db.media.get(track.id);
   if (media) {
     if (isNative) {
@@ -160,8 +170,11 @@ async function load(index: number, startAt = 0) {
   });
   persistQueue();
   try {
-    if (!isNative) audio?.pause();
-    else if (nativeReady) await NativeAudio.pause();
+    if (!isNative) {
+      audio?.pause();
+      hls?.destroy();
+      hls = undefined;
+    } else if (nativeReady) await NativeAudio.pause();
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl);
       objectUrl = undefined;
@@ -194,6 +207,7 @@ async function load(index: number, startAt = 0) {
           title: t.title,
           artist: t.artist,
           artwork: t.artwork,
+          genre: t.genre,
         });
       }
       if (remote.length) {
@@ -229,7 +243,23 @@ async function load(index: number, startAt = 0) {
       });
       await NativeAudio.setVolume({ volume: useSettings.getState().volume });
     } else if (audio) {
-      audio.src = url;
+      if (url.includes("format=hls") && Hls.isSupported()) {
+        hls = new Hls({ enableWorker: false, maxBufferLength: 30 });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal && ticket === generation) {
+            hls?.destroy();
+            hls = undefined;
+            loadedId = undefined;
+            patch({
+              busy: false,
+              playing: false,
+              error: "Поток прерван. Запусти трек ещё раз.",
+            });
+          }
+        });
+        hls.loadSource(url);
+        hls.attachMedia(audio);
+      } else audio.src = url;
       audio.volume = useSettings.getState().volume;
       if (startAt > 0) audio.currentTime = startAt;
       await context?.resume();
@@ -237,7 +267,9 @@ async function load(index: number, startAt = 0) {
     }
     if (ticket !== generation) return;
     loadedId = track.id;
-    patch({ playing: true, busy: false });
+    const upcoming = state().queue[index + 1];
+    if (upcoming && !isNative) void warmTrack(upcoming);
+    patch({ playing: !isNative, busy: isNative });
     mediaSession(track);
     await recordPlay(track.id);
     persistQueue();
@@ -273,10 +305,14 @@ async function acceptNativeState(s: NativeState) {
     position: s.position,
     duration: s.duration,
     playing: s.playing,
+    busy: !!s.buffering,
     ...(s.error ? { error: s.error, busy: false } : {}),
   });
   const track = currentTrack();
-  if (track) loadedId = track.id;
+  const upcoming = state().queue[s.index + 1];
+  if (s.playing && upcoming) void warmTrack(upcoming);
+  if (s.error) loadedId = undefined;
+  else if (track) loadedId = track.id;
   if (track && previous !== track.id) await recordPlay(track.id);
   persistQueue();
 }
@@ -284,6 +320,7 @@ export async function restoreNativePlayer() {
   if (!isNative) return;
   await initNative();
   await acceptNativeState(await NativeAudio.getState());
+  await importNativeListening();
 }
 async function initializeNativeListeners() {
   await NativeAudio.addListener("state", (s) => {
@@ -293,6 +330,7 @@ async function initializeNativeListeners() {
     if (event.isActive) {
       try {
         await acceptNativeState(await NativeAudio.getState());
+        await importNativeListening();
       } catch {
         /* A stopped native service is resumed when play is requested. */
       }
@@ -310,7 +348,22 @@ async function initNative() {
 }
 export async function playQueue(tracks: Track[], index = 0) {
   if (!tracks.length) return;
-  let queue = [...tracks];
+  if (tracks.every((t) => t.source === "spotify")) {
+    patch({
+      error:
+        "Для этих записей пока есть только ссылки Spotify. Найди доступные версии при импорте.",
+    });
+    return;
+  }
+  const selected =
+    tracks[index]?.source === "spotify"
+      ? tracks.find((t) => t.source !== "spotify")?.id
+      : tracks[index]?.id;
+  let queue = tracks.filter((t) => t.source !== "spotify");
+  index = Math.max(
+    0,
+    queue.findIndex((t) => t.id === selected),
+  );
   if (useSettings.getState().shuffle) {
     const first = queue[index];
     queue = [first, ...shuffled(queue.filter((_, i) => i !== index))];
@@ -321,7 +374,10 @@ export async function playQueue(tracks: Track[], index = 0) {
   await load(index);
 }
 export async function togglePlay() {
-  if (state().busy) return;
+  if (state().busy) {
+    stop();
+    return;
+  }
   if (state().playing) {
     pause();
     return;
@@ -351,6 +407,9 @@ export function pause() {
 }
 export function stop() {
   generation++;
+  nativeLoading = false;
+  hls?.destroy();
+  hls = undefined;
   pause();
   loadedId = undefined;
   if (isNative && nativeReady)
@@ -409,6 +468,8 @@ export async function jumpTo(index: number) {
   await load(index);
 }
 export async function addToQueue(track: Track, nextUp = false) {
+  if (track.source === "spotify")
+    throw Error("Для этого трека ещё не найдена доступная запись");
   await saveTrack(track);
   const queue = [...state().queue];
   if (nextUp) queue.splice(state().index + 1, 0, track);
@@ -590,3 +651,64 @@ if ("mediaSession" in navigator && !isNative) {
 }
 setInterval(persistQueue, 10000);
 window.addEventListener("pagehide", persistQueue);
+
+export async function importNativeListening() {
+  if (!androidCatalog()) return;
+  const { records } = await NativeAudio.getListening();
+  await db.transaction("rw", db.listening, async () => {
+    for (const row of records) {
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+        row.key !== `${row.date}:${row.trackId}` ||
+        !Number.isFinite(row.seconds) ||
+        row.seconds < 0 ||
+        !Number.isFinite(row.plays) ||
+        row.plays < 0
+      )
+        continue;
+      const old = await db.listening.get(row.key);
+      if (!old || row.seconds > old.seconds) await db.listening.put(row);
+    }
+  });
+}
+let listeningClock = performance.now(),
+  listeningTrack = "",
+  listeningPosition = 0,
+  listeningStart = true,
+  lastNativeStats = 0;
+setInterval(() => {
+  if (androidCatalog()) {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible" &&
+      Date.now() - lastNativeStats > 30000
+    ) {
+      lastNativeStats = Date.now();
+      void importNativeListening().catch(() => {});
+    }
+    return;
+  }
+  const now = performance.now(),
+    elapsed = (now - listeningClock) / 1000;
+  listeningClock = now;
+  const track = currentTrack(),
+    s = state();
+  const advanced =
+    track?.id === listeningTrack ? s.position - listeningPosition : s.position;
+  if (track?.id !== listeningTrack || advanced < -1) listeningStart = true;
+  if (
+    track &&
+    s.playing &&
+    !s.busy &&
+    elapsed <= 6 &&
+    advanced > 0 &&
+    advanced <= elapsed + 1
+  ) {
+    void addListening(track, Math.min(elapsed, advanced), listeningStart).catch(
+      () => {},
+    );
+    listeningStart = false;
+  }
+  if (track && s.playing) listeningTrack = track.id;
+  listeningPosition = s.position;
+}, 2000);

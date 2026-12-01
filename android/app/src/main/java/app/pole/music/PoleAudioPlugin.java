@@ -41,7 +41,10 @@ public class PoleAudioPlugin extends Plugin {
                     controller = future.get();
                     controller.addListener(new Player.Listener() {
                         @Override public void onEvents(Player player, Player.Events events) { emit(); }
-                        @Override public void onPlayerError(PlaybackException e) { error = "Не удалось воспроизвести аудио: " + e.getErrorCodeName(); emit(); }
+                        @Override public void onPlayerError(PlaybackException e) {
+                            MediaItem item=controller.getCurrentMediaItem();
+                            if(item!=null && item.localConfiguration!=null && "pole".equals(item.localConfiguration.uri.getScheme())) CatalogEngine.invalidateStream(item.localConfiguration.uri.getQueryParameter("url"));
+                            error = "Не удалось воспроизвести аудио: " + e.getErrorCodeName(); emit(); }
                     });
                     handler.post(ticker);
                 } catch (Exception e) { error = "Не удалось подключить системный плеер"; }
@@ -58,6 +61,7 @@ public class PoleAudioPlugin extends Plugin {
         long duration = controller == null ? 0 : controller.getDuration();
         result.put("duration", duration == C.TIME_UNSET ? 0 : Math.max(0, duration) / 1000.0);
         result.put("playing", controller != null && controller.isPlaying());
+        result.put("buffering", controller != null && controller.getPlayWhenReady() && controller.getPlaybackState() == Player.STATE_BUFFERING);
         if (error != null) result.put("error", error);
         return result;
     }
@@ -80,7 +84,7 @@ public class PoleAudioPlugin extends Plugin {
             JSONObject track = tracks.getJSONObject(i);
             Uri uri = Uri.parse(track.getString("url"));
             if (!"https".equals(uri.getScheme()) && !"file".equals(uri.getScheme()) && !"content".equals(uri.getScheme()) && !("pole".equals(uri.getScheme()) && "audio".equals(uri.getHost())) && !("http".equals(uri.getScheme()) && isPrivateHost(uri.getHost()))) throw new IllegalArgumentException("Нужен HTTPS или локальный аудиофайл");
-            MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist"));
+            MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist")).setGenre(track.optString("genre"));
             String artwork = track.optString("artwork", "");
             if (artwork.startsWith("https://")) metadata.setArtworkUri(Uri.parse(artwork));
             items.add(new MediaItem.Builder().setMediaId(track.getString("id")).setUri(uri).setMediaMetadata(metadata.build()).build());
@@ -118,5 +122,9 @@ public class PoleAudioPlugin extends Plugin {
         if (future == null) { call.resolve(state()); return; }
         future.addListener(() -> { try { controller = future.get(); call.resolve(state()); } catch (Exception e) { call.reject("Системный плеер недоступен"); } }, ContextCompat.getMainExecutor(getContext()));
     }); }
+    @PluginMethod public void getListening(PluginCall call) {
+        try { call.resolve(new JSObject().put("records", ListeningStats.read(getContext()))); }
+        catch (Exception error) { call.reject("Не удалось прочитать статистику"); }
+    }
     @Override protected void handleOnDestroy() { handler.removeCallbacksAndMessages(null); if (future != null) MediaController.releaseFuture(future); }
 }

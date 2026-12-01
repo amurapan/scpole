@@ -101,6 +101,62 @@ final class CatalogEngine {
         request.addOption("--dump-single-json");
         return execute(context, request, id, 90);
     }
+    static String playlist(Context context, String input, int offset, String id) throws Exception {
+        Uri uri = Uri.parse(input == null ? "" : input);
+        if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || offset < 0 || offset > 4999) throw new IOException("Некорректная ссылка на плейлист");
+        String host = uri.getHost(), url, source;
+        if (Arrays.asList("youtube.com","www.youtube.com","music.youtube.com","m.youtube.com").contains(host) && uri.getQueryParameter("list") != null && uri.getQueryParameter("list").matches("[\\w-]{10,160}")) {
+            url = "https://www.youtube.com/playlist?list=" + uri.getQueryParameter("list"); source = "youtube";
+        } else if (Arrays.asList("soundcloud.com","www.soundcloud.com").contains(host) && uri.getPathSegments().size()==3 && "sets".equals(uri.getPathSegments().get(1))) {
+            url = "https://soundcloud.com" + uri.getPath(); source = "soundcloud";
+        } else if ("open.spotify.com".equals(host) && uri.getPath().matches("/(intl-[a-z]+/)?playlist/[A-Za-z0-9]{22}/?")) {
+            url = "https://open.spotify.com/embed/playlist/" + uri.getLastPathSegment();
+            java.net.HttpURLConnection connection = (java.net.HttpURLConnection)new java.net.URL(url).openConnection();
+            connection.setConnectTimeout(15000); connection.setReadTimeout(20000);
+            try (var stream = connection.getInputStream()) {
+                String html = new String(stream.readNBytes(4*1024*1024), java.nio.charset.StandardCharsets.UTF_8);
+                var matcher = java.util.regex.Pattern.compile("<script[^>]+id=\"__NEXT_DATA__\"[^>]*>([\\s\\S]*?)</script>").matcher(html);
+                if (!matcher.find()) throw new IOException("Spotify не предоставил список. Используй JSON-экспорт библиотеки.");
+                return new org.json.JSONObject().put("source","spotify").put("url",input).put("embed",new org.json.JSONObject(matcher.group(1))).toString();
+            } finally { connection.disconnect(); }
+        } else throw new IOException("Нужна ссылка на плейлист YouTube, SoundCloud или Spotify");
+        YoutubeDLRequest request = new YoutubeDLRequest(url);
+        request.addOption("--ignore-config"); request.addOption("--no-warnings"); request.addOption("--socket-timeout","20");
+        request.addOption("--yes-playlist"); request.addOption("--flat-playlist"); request.addOption("--ignore-errors");
+        request.addOption("--playlist-start",String.valueOf(offset+1)); request.addOption("--playlist-end",String.valueOf(offset+100)); request.addOption("--dump-single-json");
+        org.json.JSONObject data = new org.json.JSONObject(execute(context,request,id,120));
+        return new org.json.JSONObject().put("source",source).put("url",url).put("title",data.optString("title","Импортированный плейлист")).put("entries",data.optJSONArray("entries")).put("total",data.optInt("playlist_count",0)).toString();
+    }
+    static final class StreamInfo {
+        final String url, mime;
+        final java.util.Map<String, String> headers;
+        final long expires = System.currentTimeMillis() + 120000;
+        StreamInfo(String url, String mime, java.util.Map<String, String> headers) { this.url = url; this.mime = mime; this.headers = headers; }
+    }
+    private static final ConcurrentHashMap<String, StreamInfo> streams = new ConcurrentHashMap<>();
+    static void invalidateStream(String input) { try { streams.remove(canonical(input)); } catch (Exception ignored) { } }
+    static StreamInfo stream(Context context, String input) throws Exception {
+        String url = canonical(input);
+        synchronized (locks.computeIfAbsent("stream:" + url, ignored -> new Object())) {
+            StreamInfo cached = streams.get(url);
+            if (cached != null && cached.expires > System.currentTimeMillis()) return cached;
+            YoutubeDLRequest request = request(url);
+            request.addOption("--skip-download");
+            request.addOption("-f", "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best");
+            request.addOption("--dump-single-json");
+            org.json.JSONObject info = new org.json.JSONObject(execute(context, request, UUID.randomUUID().toString(), 90));
+            String audio = info.optString("url");
+            if (!audio.startsWith("https://")) throw new IOException("Источник не предоставил защищённый аудиопоток");
+            java.util.Map<String, String> headers = new java.util.HashMap<>();
+            org.json.JSONObject raw = info.optJSONObject("http_headers");
+            if (raw != null) { var keys = raw.keys(); while (keys.hasNext()) { String key = keys.next(); String value = raw.optString(key); if (!value.contains("\r") && !value.contains("\n")) headers.put(key, value); } }
+            String mime = info.optString("protocol").contains("m3u8") ? "application/x-mpegURL" :
+                "webm".equals(info.optString("ext")) ? "audio/webm" : "m4a".equals(info.optString("ext")) ? "audio/mp4" : "audio/mpeg";
+            StreamInfo value = new StreamInfo(audio, mime, headers);
+            if (streams.size() > 100) streams.clear();
+            streams.put(url, value); return value;
+        }
+    }
     static File prepare(Context context, String input) throws Exception {
         String url = canonical(input);
         StringBuilder key = new StringBuilder();

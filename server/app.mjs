@@ -1,3 +1,4 @@
+import { fetchStream } from "./stream-http.mjs";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -17,7 +18,8 @@ import {
 import { join, resolve as resolvePath } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createReadStream, createWriteStream } from "node:fs";
-import { Transform } from "node:stream";
+import { Readable, Transform } from "node:stream";
+import { createHlsProxy } from "./hls.mjs";
 import * as provider from "./provider.mjs";
 const idSchema = z.string().regex(/^[\w-]{1,160}$/);
 const trackSchema = z.object({
@@ -26,8 +28,9 @@ const trackSchema = z.object({
   artist: z.string().max(500),
   album: z.string().max(500),
   genre: z.string().max(200),
-  source: z.enum(["local", "youtube", "soundcloud"]),
+  source: z.enum(["local", "youtube", "soundcloud", "spotify"]),
   sourceUrl: z.string().max(2048).optional(),
+  originalUrl: z.string().max(2048).optional(),
   artwork: z.string().max(350000).optional(),
   duration: z.number().finite().nonnegative(),
   liked: z.boolean(),
@@ -40,6 +43,14 @@ const playlistSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(1000),
   trackIds: z.array(idSchema).max(50000),
+  external: z
+    .object({
+      url: z.string().max(2048),
+      source: z.enum(["youtube", "soundcloud", "spotify"]),
+      refreshedAt: z.number(),
+      autoRefresh: z.boolean().default(false),
+    })
+    .optional(),
   updatedAt: z.number().finite(),
   createdAt: z.number().finite(),
   deleted: z.boolean(),
@@ -107,7 +118,7 @@ export async function createApp({
           scriptSrc: ["'self'"],
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", "data:", "blob:", "https:"],
-          mediaSrc: ["'self'", "blob:", "https:", "http:"],
+          mediaSrc: ["'self'", "blob:", "data:", "https:", "http:"],
           connectSrc: ["'self'", "https:", "http:", "blob:"],
           workerSrc: ["'self'", "blob:"],
           objectSrc: ["'none'"],
@@ -137,6 +148,67 @@ export async function createApp({
   const tickets = new Map();
   const signature = (id, expires) =>
     createHmac("sha256", token).update(`${id}:${expires}`).digest("hex");
+  const sendHls = createHlsProxy(app);
+  app.get("/listen/:id", async (req, res, next) => {
+    try {
+      const id = idSchema.parse(req.params.id),
+        expires = Number(req.query.expires);
+      if (
+        !Number.isFinite(expires) ||
+        expires < Date.now() ||
+        expires > Date.now() + 8 * 86400000 ||
+        !equals(req.query.sig, signature(id, expires))
+      )
+        return res.status(401).json({ error: "Ссылка на поток истекла" });
+      const ticket = tickets.get(id);
+      if (!ticket || ticket.expires < Date.now())
+        return res.status(404).json({ error: "Запусти трек ещё раз" });
+      const controller = new AbortController();
+      res.on("close", () => controller.abort());
+      let info = await providerApi.stream(ticket.track);
+      if (controller.signal.aborted) return;
+      if (info.hls) return await sendHls(info, res, controller.signal);
+      const headers = {
+        ...info.headers,
+        ...(req.headers.range ? { Range: req.headers.range } : {}),
+      };
+      let upstream = await fetchStream(info.url, {
+        headers,
+        signal: controller.signal,
+      });
+      if ([401, 403, 410].includes(upstream.status)) {
+        await upstream.body?.cancel();
+        provider.invalidateStream(id);
+        info = await providerApi.stream(ticket.track);
+        if (info.hls) return await sendHls(info, res, controller.signal);
+        upstream = await fetchStream(info.url, {
+          headers: {
+            ...info.headers,
+            ...(req.headers.range ? { Range: req.headers.range } : {}),
+          },
+          signal: controller.signal,
+        });
+      }
+      if (!upstream.ok && upstream.status !== 416) {
+        await upstream.body?.cancel();
+        throw Error("Источник не открыл аудиопоток. Попробуй ещё раз.");
+      }
+      res.status(upstream.status);
+      for (const name of [
+        "content-type",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+      ])
+        if (upstream.headers.has(name))
+          res.setHeader(name, upstream.headers.get(name));
+      res.setHeader("Cache-Control", "no-store");
+      if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);
+      else res.end();
+    } catch (error) {
+      if (!res.destroyed) next(error);
+    }
+  });
   app.get("/media/:id", async (req, res, next) => {
     try {
       const id = idSchema.parse(req.params.id);
@@ -278,7 +350,7 @@ export async function createApp({
   app.use("/api", express.json({ limit: "32mb" }));
   app.get("/api/health", async (_req, res, next) => {
     try {
-      res.json({ version: "1.2.0", ...(await providerApi.capabilities()) });
+      res.json({ version: "1.3.0", ...(await providerApi.capabilities()) });
     } catch (e) {
       next(e);
     }
@@ -331,6 +403,19 @@ export async function createApp({
       }
     } catch (e) {
       next(e);
+    }
+  });
+  app.post("/api/playlist", async (req, res, next) => {
+    try {
+      const input = z
+        .object({
+          url: z.string().max(2048),
+          offset: z.number().int().min(0).max(4999).default(0),
+        })
+        .parse(req.body);
+      res.json(await providerApi.playlist(input.url, input.offset));
+    } catch (error) {
+      next(error);
     }
   });
   app.post("/api/resolve", async (req, res, next) => {
@@ -393,6 +478,23 @@ export async function createApp({
       total -= f.size;
     }
   }
+  app.post("/api/stream", async (req, res, next) => {
+    try {
+      const track = trackSchema.parse(req.body.track);
+      const ref = provider.canonicalUrl(track.sourceUrl);
+      if (ref.id !== track.id || ref.source !== track.source)
+        throw Error("Некорректный источник");
+      const expires = Date.now() + 7 * 86400000;
+      tickets.set(track.id, { track, expires });
+      while (tickets.size > 10000) tickets.delete(tickets.keys().next().value);
+      const info = await providerApi.stream(track);
+      res.json({
+        path: `/listen/${track.id}?expires=${expires}&sig=${signature(track.id, expires)}${info.hls ? "&format=hls" : ""}`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
   app.post("/api/prepare", async (req, res, next) => {
     try {
       const track = trackSchema.parse(req.body.track);

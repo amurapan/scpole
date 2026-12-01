@@ -50,6 +50,43 @@ try {
   await expect(page.getByRole("status")).toContainText("Все источники готовы", {
     timeout: 30000,
   });
+  if (process.env.POLE_LIVE_STREAM_TEST === "1") {
+    await page.getByRole("button", { name: "Добавить", exact: true }).click();
+    await page
+      .getByLabel("YouTube или SoundCloud", { exact: true })
+      .fill("https://www.youtube.com/watch?v=BB49x_uMlGA");
+    await page
+      .getByRole("button", { name: "Добавить трек", exact: true })
+      .click();
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 120000 });
+    await page
+      .locator(".main-nav")
+      .getByRole("button", { name: "Медиатека", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "Воспроизвести 10 sec 2D Test animation",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Пауза", exact: true }),
+    ).toBeVisible({ timeout: 120000 });
+    await page.getByLabel("Позиция воспроизведения").fill("2");
+    await page.waitForTimeout(1200);
+    await expect(
+      page.getByRole("button", { name: "Пауза", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Пауза", exact: true }).click();
+    console.log("Packaged Linux: real YouTube HLS playback and seek passed.");
+    await page
+      .getByRole("button", { name: "Настройки", exact: true })
+      .filter({ visible: true })
+      .click();
+    await page
+      .getByText("Настроить синхронизацию библиотеки", { exact: true })
+      .click();
+  }
   const lan = page.getByLabel("Разрешить подключение телефона");
   await lan.click();
   await expect(lan).toBeChecked();

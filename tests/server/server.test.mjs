@@ -32,6 +32,7 @@ const headers = {
   "Content-Type": "application/json",
 };
 const providerApi = {
+  stream: async () => ({ url: base + "/healthz", headers: {}, hls: false }),
   capabilities: async () => ({ providers: true, ffmpeg: true }),
   search: async () => [remote],
   resolve: async () => remote,
@@ -187,4 +188,19 @@ describe("audio delivery", () => {
       ).status,
     ).toBe(400);
   });
+});
+
+it("streaming creates a signed ticket without preparing a complete file", async () => {
+  const res = await post("/api/stream", { track: remote });
+  expect(res.status).toBe(200);
+  const { path } = await res.json();
+  expect(path).toMatch(/^\/listen\//);
+  const stream = await fetch(base + path);
+  expect(stream.status).toBe(200);
+  expect(await stream.json()).toEqual({ ok: true });
+  expect(
+    (await fetch(base + path.replace(/sig=[^&]+/, "sig=invalid"))).status,
+  ).toBe(401);
+  const { readdir } = await import("node:fs/promises");
+  expect(await readdir(join(dir, "media"))).toEqual([]);
 });

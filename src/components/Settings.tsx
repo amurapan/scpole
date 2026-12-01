@@ -426,6 +426,37 @@ export function Settings() {
           </p>
         </details>
       </section>
+      <section className="settings-card">
+        <div className="card-heading">
+          <Sun />
+          <div>
+            <h2>Цвет твоего Поля</h2>
+            <p>
+              Material You: цвета обоев на Android 12+ или палитра на твой вкус.
+            </p>
+          </div>
+        </div>
+        <div className="palette-options">
+          {(
+            [
+              { id: "system", name: "Цвета устройства" },
+              { id: "lavender", name: "Лаванда" },
+              { id: "mint", name: "Мята" },
+              { id: "peach", name: "Персик" },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              aria-pressed={s.colorTheme === p.id}
+              className={`palette-choice palette-${p.id}`}
+              onClick={() => s.set({ colorTheme: p.id })}
+            >
+              <span />
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </section>
       <div className="privacy-note">
         <Shield size={20} />
         <p>
@@ -438,7 +469,7 @@ export function Settings() {
         </p>
       </div>
       <p className="version">
-        ПОЛЕ · 1.2.0{" "}
+        ПОЛЕ · 1.3.0{" "}
         <a
           href="https://github.com/amurapan/scpole/blob/main/THIRD-PARTY.md"
           target="_blank"

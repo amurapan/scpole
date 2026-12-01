@@ -77,7 +77,7 @@ it("a cached track plays even when unavailable online songs share its native que
         ],
       }),
     );
-    expect(usePlayer.getState().playing).toBe(true);
+    expect(usePlayer.getState().busy).toBe(true);
     expect(usePlayer.getState().queue.map((t) => t.id)).toEqual([local.id]);
     expect(usePlayer.getState().error).toBeNull();
   } finally {

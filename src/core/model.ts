@@ -1,5 +1,10 @@
 import { z } from "zod";
-export const sourceSchema = z.enum(["local", "youtube", "soundcloud"]);
+export const sourceSchema = z.enum([
+  "local",
+  "youtube",
+  "soundcloud",
+  "spotify",
+]);
 export const trackSchema = z.object({
   id: z
     .string()
@@ -12,6 +17,7 @@ export const trackSchema = z.object({
   duration: z.number().finite().nonnegative().default(0),
   source: sourceSchema,
   sourceUrl: z.string().max(2048).optional(),
+  originalUrl: z.string().max(2048).optional(),
   artwork: z.string().max(350000).optional(),
   genre: z.string().max(200).default(""),
   liked: z.boolean().default(false),
@@ -24,6 +30,14 @@ export const playlistSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(1000).default(""),
   trackIds: z.array(z.string().max(160)).max(50000),
+  external: z
+    .object({
+      url: z.string().max(2048),
+      source: z.enum(["youtube", "soundcloud", "spotify"]),
+      refreshedAt: z.number(),
+      autoRefresh: z.boolean().default(false),
+    })
+    .optional(),
   updatedAt: z.number().finite(),
   createdAt: z.number().finite(),
   deleted: z.boolean().default(false),
@@ -50,6 +64,7 @@ export interface HistoryItem {
 }
 export const sourceNames: Record<Source, string> = {
   local: "Моя музыка",
+  spotify: "Spotify · нет найденной записи",
   youtube: "YouTube",
   soundcloud: "SoundCloud",
 };

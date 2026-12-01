@@ -23,12 +23,10 @@ it("switching servers during an upload never marks audio as uploaded to the new 
     deleted: false,
   });
   await db.media.put({ id, blob: new Blob(["audio"]), uploaded: false });
-  useSettings
-    .getState()
-    .set({
-      serverUrl: "https://first.example",
-      token: "test-token-1111111111111111",
-    });
+  useSettings.getState().set({
+    serverUrl: "https://first.example",
+    token: "test-token-1111111111111111",
+  });
   let finish!: (r: Response) => void;
   let started!: () => void;
   const called = new Promise<void>((resolve) => {

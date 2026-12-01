@@ -1,3 +1,4 @@
+import type { ListeningDay } from "./recap";
 import Dexie, { type EntityTable } from "dexie";
 import type { Track, Playlist, Media, HistoryItem, Snapshot } from "./model";
 import { mergeSnapshots } from "./model";
@@ -8,6 +9,7 @@ class MusicDB extends Dexie {
   playlists!: EntityTable<Playlist, "id">;
   media!: EntityTable<Media, "id">;
   history!: EntityTable<HistoryItem, "id">;
+  listening!: EntityTable<ListeningDay, "key">;
   constructor() {
     super("pole-music");
     this.version(1).stores({
@@ -16,6 +18,7 @@ class MusicDB extends Dexie {
       media: "id",
       history: "++id,trackId,playedAt",
     });
+    this.version(2).stores({ listening: "key,date,trackId" });
   }
 }
 export const db = new MusicDB();
