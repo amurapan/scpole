@@ -1,37 +1,47 @@
+import { tr } from "./i18n";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { normalizeProviderUrl, trackSchema, type Track } from "./model";
 import { useSettings } from "./settings";
-
 interface CatalogPlugin {
   warm(options: { url: string }): Promise<void>;
-  getPalette(options: {
-    dark: boolean;
-  }): Promise<{ colors: Record<string, string> }>;
+  getPalette(options: { dark: boolean }): Promise<{
+    colors: Record<string, string>;
+  }>;
   playlist(options: {
     url: string;
     offset: number;
     requestId: string;
-  }): Promise<{ data: string }>;
+  }): Promise<{
+    data: string;
+  }>;
   search(options: {
     query: string;
     source: string;
     requestId: string;
-  }): Promise<{ data: string }>;
-  resolve(options: {
-    url: string;
-    requestId: string;
-  }): Promise<{ data: string }>;
-  prepare(options: { url: string }): Promise<{ uri: string }>;
+  }): Promise<{
+    data: string;
+  }>;
+  resolve(options: { url: string; requestId: string }): Promise<{
+    data: string;
+  }>;
+  prepare(options: { url: string }): Promise<{
+    uri: string;
+  }>;
   cancel(options: { requestId: string }): Promise<void>;
 }
 const native = registerPlugin<CatalogPlugin>("PoleCatalog");
 export const androidCatalog = () => Capacitor.getPlatform() === "android";
-type Connection = { serverUrl: string; token: string };
+type Connection = {
+  serverUrl: string;
+  token: string;
+};
 function desktop() {
   return typeof window !== "undefined"
     ? (
         window as unknown as {
-          poleDesktop?: { bootstrap(): Promise<Connection> };
+          poleDesktop?: {
+            bootstrap(): Promise<Connection>;
+          };
         }
       ).poleDesktop
     : undefined;
@@ -52,7 +62,9 @@ export async function catalogConnection() {
     : useSettings.getState();
   if (!connection.serverUrl || !connection.token)
     throw new Error(
-      "Для поиска без настройки установи приложение Поле для Android или компьютера.",
+      tr(
+        "Для поиска без настройки установи приложение Поле для Android или компьютера.",
+      ),
     );
   return {
     url: connection.serverUrl.replace(/\/$/, ""),
@@ -70,7 +82,7 @@ export async function catalogTrack(
       ? `https://www.youtube.com/watch?v=${info.id}`
       : info.url);
   const ref = normalizeProviderUrl(raw);
-  if (!ref) throw new Error("Источник вернул неподдерживаемую ссылку");
+  if (!ref) throw new Error(tr("Источник вернул неподдерживаемую ссылку"));
   ref.url = ref.url.replace(/\/$/, "");
   const id =
     ref.source === "youtube"
@@ -97,9 +109,12 @@ export async function catalogTrack(
     id,
     source: ref.source,
     sourceUrl: ref.url,
-    title: String(info.track || info.title || "Без названия").slice(0, 500),
+    title: String(info.track || info.title || tr("Без названия")).slice(0, 500),
     artist: String(
-      info.artist || info.uploader || info.channel || "Неизвестный исполнитель",
+      info.artist ||
+        info.uploader ||
+        info.channel ||
+        tr("Неизвестный исполнитель"),
     ).slice(0, 500),
     album: String(info.album || "").slice(0, 500),
     genre: String(info.genre || "").slice(0, 200),
@@ -140,7 +155,7 @@ export async function searchNative(
 }
 export async function resolveNative(url: string) {
   const ref = normalizeProviderUrl(url);
-  if (!ref) throw new Error("Нужна ссылка YouTube или SoundCloud");
+  if (!ref) throw new Error(tr("Нужна ссылка YouTube или SoundCloud"));
   const result = await native.resolve({
     url: ref.url,
     requestId: crypto.randomUUID(),
@@ -148,14 +163,13 @@ export async function resolveNative(url: string) {
   return catalogTrack(JSON.parse(result.data), ref.source);
 }
 export async function prepareNative(track: Track) {
-  if (!track.sourceUrl) throw new Error("У трека нет ссылки на источник");
+  if (!track.sourceUrl) throw new Error(tr("У трека нет ссылки на источник"));
   return (await native.prepare({ url: track.sourceUrl })).uri;
 }
 export function nativeQueueUrl(track: Track) {
   if (!track.sourceUrl || !normalizeProviderUrl(track.sourceUrl)) return "";
   return `pole://audio?url=${encodeURIComponent(track.sourceUrl)}`;
 }
-
 export async function playlistNative(
   url: string,
   offset: number,
@@ -175,11 +189,9 @@ export async function playlistNative(
     signal?.removeEventListener("abort", cancel);
   }
 }
-
 export function systemPalette(dark: boolean) {
   return native.getPalette({ dark });
 }
-
 export function warmNative(track: Track) {
   return native.warm({ url: track.sourceUrl! });
 }

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { parseBlob } from "music-metadata";
 import { db, persistMedia } from "./db";
 import type { Track } from "./model";
@@ -34,14 +35,15 @@ export async function importFiles(
     (f) => f.type.startsWith("audio/") || EXT.test(f.name),
   );
   if (!eligible.length)
-    throw new Error("Выбери аудиофайлы: MP3, FLAC, M4A, OGG или WAV");
+    throw new Error(tr("Выбери аудиофайлы: MP3, FLAC, M4A, OGG или WAV"));
   let added = 0;
   let skipped = 0;
   const errors: string[] = [];
   for (let i = 0; i < eligible.length; i++) {
     const file = eligible[i];
     try {
-      if (file.size > 250 * 1024 * 1024) throw new Error("Файл больше 250 МБ");
+      if (file.size > 250 * 1024 * 1024)
+        throw new Error(tr("Файл больше 250 МБ"));
       const id = "local_" + (await digest(file));
       const existing = await db.tracks.get(id);
       if (existing && !existing.deleted && (await db.media.get(id))) {
@@ -60,7 +62,7 @@ export async function importFiles(
       const track: Track = {
         id,
         title: c?.title || file.name.replace(/\.[^.]+$/, ""),
-        artist: c?.artist || "Неизвестный исполнитель",
+        artist: c?.artist || tr("Неизвестный исполнитель"),
         album: c?.album || "",
         genre: c?.genres?.[0] || "",
         duration: metadata?.format.duration || 0,
@@ -76,7 +78,7 @@ export async function importFiles(
       added++;
     } catch (e) {
       errors.push(
-        `${file.name}: ${e instanceof Error ? e.message : "не удалось импортировать"}`,
+        `${file.name}: ${e instanceof Error ? e.message : tr("не удалось импортировать")}`,
       );
     } finally {
       progress(i + 1, eligible.length);

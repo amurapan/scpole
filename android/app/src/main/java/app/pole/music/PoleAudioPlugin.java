@@ -40,7 +40,10 @@ public class PoleAudioPlugin extends Plugin {
                 try {
                     controller = future.get();
                     controller.addListener(new Player.Listener() {
-                        @Override public void onEvents(Player player, Player.Events events) { emit(); }
+                        @Override public void onEvents(Player player, Player.Events events) {
+                            if (player.getPlaybackState() == Player.STATE_BUFFERING || player.getPlaybackState() == Player.STATE_READY) error = null;
+                            emit();
+                        }
                         @Override public void onPlayerError(PlaybackException e) {
                             MediaItem item=controller.getCurrentMediaItem();
                             if(item!=null && item.localConfiguration!=null && "pole".equals(item.localConfiguration.uri.getScheme())) CatalogEngine.invalidateStream(item.localConfiguration.uri.getQueryParameter("url"));

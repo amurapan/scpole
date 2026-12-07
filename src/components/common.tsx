@@ -1,3 +1,4 @@
+import { tr } from "../core/i18n";
 import { useEffect, useRef, type ReactNode } from "react";
 import { X, Music2, LoaderCircle } from "lucide-react";
 import { safeArtwork, type Track } from "../core/model";
@@ -12,7 +13,7 @@ export function Cover({
 }) {
   const src = safeArtwork(track?.artwork);
   let hash = 0;
-  for (const c of track?.artist || track?.title || "поле")
+  for (const c of track?.artist || track?.title || tr("поле"))
     hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const hue = Math.abs(hash) % 360;
   return (
@@ -116,7 +117,7 @@ export function Modal({
           <h2>{title}</h2>
           <button
             className="icon-button"
-            aria-label="Закрыть"
+            aria-label={tr("Закрыть")}
             onClick={onClose}
           >
             <X />
@@ -147,7 +148,7 @@ export function Empty({
     </div>
   );
 }
-export function Spinner({ label = "Загрузка…" }: { label?: string }) {
+export function Spinner({ label = tr("Загрузка\u2026") }: { label?: string }) {
   return (
     <span className="loading">
       <LoaderCircle className="spin" size={18} />

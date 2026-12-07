@@ -18,3 +18,6 @@ ios/App/build/
 vendor/
 .signing/
 *.tsbuildinfo
+
+# Reproducible extractor from scripts/extractor-version.json
+android/app/src/main/res/raw/ytdlp

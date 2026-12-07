@@ -1,3 +1,4 @@
+import { tr } from "../core/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   Download,
@@ -52,14 +53,16 @@ export function PlaylistImport({
       await fn(controller.signal);
     } catch (e) {
       if (!controller.signal.aborted && mounted.current)
-        setError(e instanceof Error ? e.message : "Не удалось импортировать");
+        setError(
+          e instanceof Error ? e.message : tr("Не удалось импортировать"),
+        );
     } finally {
       if (mounted.current) setBusy("");
     }
   }
   return (
     <Modal
-      title="Импорт плейлиста"
+      title={tr("Импорт плейлиста")}
       onClose={() => {
         abort.current?.abort();
         onClose();
@@ -67,21 +70,22 @@ export function PlaylistImport({
       wide
     >
       <p className="subtle">
-        Перенеси свою коллекцию из YouTube, SoundCloud или Spotify. Плейлист
-        появится в медиатеке Поля.
+        {tr(
+          "Перенеси свою коллекцию из YouTube, SoundCloud или Spotify. Плейлист появится в медиатеке Поля.",
+        )}
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void work(async (signal) => {
-            setBusy("Читаем плейлист…");
+            setBusy(tr("Читаем плейлист\u2026"));
             setPreview(await fetchPlaylist(url, signal, setBusy));
             setChoices([]);
           });
         }}
       >
         <label className="field">
-          Ссылка на плейлист
+          {tr("Ссылка на плейлист")}
           <input
             type="url"
             required
@@ -94,7 +98,7 @@ export function PlaylistImport({
         <div className="button-row">
           <button className="primary-button" disabled={!!busy}>
             <Download size={18} />
-            Показать треки
+            {tr("Показать треки")}
           </button>
           <label className="secondary-button file-button">
             <FileJson size={18} />
@@ -109,8 +113,8 @@ export function PlaylistImport({
                 if (file)
                   void work(async () => {
                     if (file.size > 20 * 1024 * 1024)
-                      throw Error("Выбери JSON до 20 МБ");
-                    setBusy("Читаем файл…");
+                      throw Error(tr("Выбери JSON до 20 МБ"));
+                    setBusy(tr("Читаем файл\u2026"));
                     const lists = await parseSpotifyExport(
                       JSON.parse(await file.text()),
                     );
@@ -124,25 +128,24 @@ export function PlaylistImport({
         </div>
       </form>
       <details className="help-details">
-        <summary>Как перенести Spotify</summary>
+        <summary>{tr("Как перенести Spotify")}</summary>
         <p>
-          Можно открыть публичную ссылку или выбрать playlists.json из выгрузки
-          «Данные аккаунта» Spotify. Файл содержит полный список; публичная
-          страница может показывать лишь часть. Аудио Spotify не копируется. По
-          желанию найди записи на YouTube/SoundCloud и проверь предложенные
-          замены перед импортом.
+          {tr(
+            "Можно открыть публичную ссылку или выбрать playlists.json из выгрузки \u00ABДанные аккаунта\u00BB Spotify. Файл содержит полный список; публичная страница может показывать лишь часть. Аудио Spotify не копируется. По желанию найди записи на YouTube/SoundCloud и проверь предложенные замены перед импортом.",
+          )}
         </p>
         <a
           href="https://www.spotify.com/account/privacy/"
           target="_blank"
           rel="noreferrer"
         >
-          Получить свои данные Spotify <ExternalLink size={14} />
+          {tr("Получить свои данные Spotify ")}
+          <ExternalLink size={14} />
         </a>
       </details>
       {choices.length > 1 && (
         <label className="field">
-          Плейлист из файла
+          {tr("Плейлист из файла")}
           <select
             disabled={!!busy}
             onChange={(e) => setPreview(choices[Number(e.target.value)])}
@@ -162,7 +165,7 @@ export function PlaylistImport({
             className="text-button"
             onClick={() => abort.current?.abort()}
           >
-            Отменить
+            {tr("Отменить")}
           </button>
         </div>
       )}
@@ -177,26 +180,33 @@ export function PlaylistImport({
             <div>
               <h3>{preview.name}</h3>
               <p>
-                {preview.tracks.length} треков · {preview.skipped} недоступных
-                записей пропущено
+                {preview.tracks.length}
+                {tr(" треков \u00B7 ")}
+                {preview.skipped}
+                {tr(" недоступных записей пропущено")}
               </p>
             </div>
           </div>
           {preview.limited && (
             <p className="notice">
-              Spotify показал доступную часть публичного плейлиста. Для
-              гарантированно полного переноса выбери playlists.json.
+              {tr(
+                "Spotify показал доступную часть публичного плейлиста. Для гарантированно полного переноса выбери playlists.json.",
+              )}
             </p>
           )}
           {preview.source === "spotify" && (
             <div className="spotify-matching">
               <p>
-                У {preview.tracks.filter((t) => t.source === "spotify").length}{" "}
-                записей пока нет найденной версии в Поле. Они останутся в списке
-                со ссылкой на Spotify.
+                {tr("У ")}
+                {
+                  preview.tracks.filter((t) => t.source === "spotify").length
+                }{" "}
+                {tr(
+                  "записей пока нет найденной версии в Поле. Они останутся в списке со ссылкой на Spotify.",
+                )}
               </p>
               <label className="field">
-                Где искать записи
+                {tr("Где искать записи")}
                 <select
                   value={source}
                   onChange={(e) => setSource(e.target.value as typeof source)}
@@ -223,7 +233,12 @@ export function PlaylistImport({
                     const worker = async () => {
                       while (ids.length && !signal.aborted) {
                         const i = ids.shift()!;
-                        setBusy(`Ищем записи: ${++done} из ${total}`);
+                        setBusy(
+                          tr("Ищем записи: {0} из {1}", {
+                            "0": ++done,
+                            "1": total,
+                          }),
+                        );
                         try {
                           const found = await findRecording(
                             tracks[i],
@@ -248,13 +263,16 @@ export function PlaylistImport({
                     await Promise.all([worker(), worker()]);
                     if (failed && !signal.aborted)
                       setError(
-                        `Не удалось проверить ${failed} записей. Оригиналы сохранены, можно повторить поиск.`,
+                        tr(
+                          "Не удалось проверить {0} записей. Оригиналы сохранены, можно повторить поиск.",
+                          { "0": failed },
+                        ),
                       );
                   })
                 }
               >
                 <RefreshCw size={16} />
-                Найти доступные записи
+                {tr("Найти доступные записи")}
               </button>
             </div>
           )}
@@ -267,7 +285,7 @@ export function PlaylistImport({
                 </span>
                 <span className="badge">
                   {t.source === "spotify"
-                    ? "Нет найденной записи"
+                    ? tr("Нет найденной записи")
                     : t.source === "youtube"
                       ? "YouTube"
                       : "SoundCloud"}
@@ -276,7 +294,7 @@ export function PlaylistImport({
                   <button
                     className="icon-button"
                     disabled={!!busy}
-                    aria-label={`Отклонить замену: ${t.title}`}
+                    aria-label={tr("Отклонить замену: {0}", { "0": t.title })}
                     onClick={() => {
                       const original = originals.current.get(t.originalUrl!);
                       if (original)
@@ -293,7 +311,7 @@ export function PlaylistImport({
                 )}
                 {t.originalUrl && (
                   <a
-                    aria-label={`Оригинал Spotify: ${t.title}`}
+                    aria-label={tr("Оригинал Spotify: {0}", { "0": t.title })}
                     href={t.originalUrl}
                     target="_blank"
                     rel="noreferrer"
@@ -308,7 +326,7 @@ export function PlaylistImport({
                 )}
                 <button
                   className="icon-button"
-                  aria-label={`Исключить: ${t.title}`}
+                  aria-label={tr("Исключить: {0}", { "0": t.title })}
                   disabled={!!busy}
                   onClick={() =>
                     setPreview({
@@ -328,9 +346,11 @@ export function PlaylistImport({
                 className="text-button"
                 onClick={() => setVisibleCount((n) => n + 100)}
               >
-                Показать ещё 100
+                {tr("Показать ещё 100")}
               </button>{" "}
-              · Будут импортированы все {preview.tracks.length} записей.
+              {tr("\u00B7 Будут импортированы все ")}
+              {preview.tracks.length}
+              {tr(" записей.")}
             </p>
           )}
           {preview.url && (
@@ -341,27 +361,30 @@ export function PlaylistImport({
                 onChange={(e) => setAuto(e.target.checked)}
                 disabled={!!busy}
               />
-              Проверять новые треки автоматически
+              {tr("Проверять новые треки автоматически")}
             </label>
           )}
           <p className="subtle">
-            Обновление добавляет новые записи, сохраняя твои изменения и треки.
-            Автоматическая проверка — раз в 6 часов, когда приложение открыто.
+            {tr(
+              "Обновление добавляет новые записи, сохраняя твои изменения и треки. Автоматическая проверка \u2014 раз в 6 часов, когда приложение открыто.",
+            )}
           </p>
           <button
             className="primary-button full-width"
             disabled={!!busy || !preview.tracks.length}
             onClick={() =>
               void work(async () => {
-                setBusy("Сохраняем…");
+                setBusy(tr("Сохраняем\u2026"));
                 const id = await saveImportedPlaylist(preview, auto);
-                notify("Плейлист импортирован");
+                notify(tr("Плейлист импортирован"));
                 onImported(id);
               })
             }
           >
             <Check size={18} />
-            Импортировать {preview.tracks.length} треков
+            {tr("Импортировать ")}
+            {preview.tracks.length}
+            {tr(" треков")}
           </button>
         </section>
       )}

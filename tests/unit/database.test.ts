@@ -6,6 +6,7 @@ import {
   deleteTrack,
   createPlaylist,
   saveTrack,
+  toggleLike,
 } from "../../src/core/db";
 import type { Track } from "../../src/core/model";
 const track: Track = {
@@ -25,6 +26,15 @@ beforeEach(async () => {
   await db.tracks.clear();
   await db.playlists.clear();
   await db.media.clear();
+});
+it("explicitly liking a deleted search result restores it to saved music", async () => {
+  const deleted = { ...track, liked: true, deleted: true };
+  await db.tracks.put(deleted);
+  await toggleLike(deleted);
+  expect(await db.tracks.get(track.id)).toMatchObject({
+    liked: true,
+    deleted: false,
+  });
 });
 it("playing or queuing existing music does not advance the metadata revision", async () => {
   await db.tracks.put(track);

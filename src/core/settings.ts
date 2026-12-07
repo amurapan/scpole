@@ -1,6 +1,8 @@
+import type { LanguagePreference } from "./i18n";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 export interface Settings {
+  language: LanguagePreference;
   serverUrl: string;
   token: string;
   volume: number;
@@ -19,6 +21,7 @@ export interface Settings {
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
+      language: "system",
       serverUrl: "",
       token: "",
       volume: 0.8,

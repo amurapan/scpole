@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { Capacitor } from "@capacitor/core";
 import {
   androidCatalog,
@@ -20,7 +21,7 @@ function config() {
   const s = useSettings.getState();
   if (!s.serverUrl || !s.token)
     throw new Error(
-      "Для синхронизации подключи второе устройство в настройках.",
+      tr("Для синхронизации подключи второе устройство в настройках."),
     );
   return { url: s.serverUrl.replace(/\/$/, ""), token: s.token };
 }
@@ -44,14 +45,18 @@ export async function api<T>(
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Ошибка сервера (${res.status})`);
+    throw new Error(
+      body.error || tr("Ошибка сервера ({0})", { "0": res.status }),
+    );
   }
   return res.json();
 }
 export async function checkServer() {
-  return api<{ version: string; providers: boolean; ffmpeg: boolean }>(
-    "/health",
-  );
+  return api<{
+    version: string;
+    providers: boolean;
+    ffmpeg: boolean;
+  }>("/health");
 }
 export async function searchRemote(
   q: string,
@@ -59,7 +64,9 @@ export async function searchRemote(
   signal?: AbortSignal,
 ) {
   if (androidCatalog()) return searchNative(q, source, signal);
-  const data = await api<{ tracks: unknown[] }>(
+  const data = await api<{
+    tracks: unknown[];
+  }>(
     "/search?" + new URLSearchParams({ q, source }),
     { signal },
     90000,
@@ -69,7 +76,9 @@ export async function searchRemote(
 }
 export async function resolveLink(url: string) {
   if (androidCatalog()) return resolveNative(url);
-  const data = await api<{ track: unknown }>(
+  const data = await api<{
+    track: unknown;
+  }>(
     "/resolve",
     { method: "POST", body: JSON.stringify({ url }) },
     90000,
@@ -83,7 +92,9 @@ export async function streamUrl(track: Track): Promise<string> {
   const connection =
     track.source === "local" ? config() : await catalogConnection();
   const { url } = connection;
-  const data = await api<{ path: string }>(
+  const data = await api<{
+    path: string;
+  }>(
     track.source === "local" ? "/prepare" : "/stream",
     { method: "POST", body: JSON.stringify({ track }) },
     240000,
@@ -93,7 +104,7 @@ export async function streamUrl(track: Track): Promise<string> {
 }
 export async function downloadTrack(track: Track) {
   if (track.source === "spotify")
-    throw Error("Сначала найди доступную запись на YouTube/SoundCloud");
+    throw Error(tr("Сначала найди доступную запись на YouTube/SoundCloud"));
   if (await db.media.get(track.id)) {
     await saveTrack(track);
     return;
@@ -103,7 +114,9 @@ export async function downloadTrack(track: Track) {
     url = await prepareNative(track);
   else {
     const connection = await catalogConnection();
-    const result = await api<{ path: string }>(
+    const result = await api<{
+      path: string;
+    }>(
       "/prepare",
       { method: "POST", body: JSON.stringify({ track }) },
       240000,
@@ -115,7 +128,7 @@ export async function downloadTrack(track: Track) {
     url.startsWith("file:") ? Capacitor.convertFileSrc(url) : url,
     { signal: AbortSignal.timeout(240000) },
   );
-  if (!res.ok) throw new Error("Не удалось сохранить аудио");
+  if (!res.ok) throw new Error(tr("Не удалось сохранить аудио"));
   const blob = await res.blob();
   await persistMedia(track.id, blob, true);
   await saveTrack(track);
@@ -142,12 +155,14 @@ async function performSync(progress: (s: string) => void) {
   const guard = () => {
     if (!unchanged())
       throw new Error(
-        "Подключение изменилось. Повтори синхронизацию с выбранным сервером.",
+        tr(
+          "Подключение изменилось. Повтори синхронизацию с выбранным сервером.",
+        ),
       );
   };
   try {
     const { url, token } = connection;
-    progress("Отправляем аудиофайлы…");
+    progress(tr("Отправляем аудиофайлы\u2026"));
     const ids = await db.media.toCollection().primaryKeys();
     for (const id of ids) {
       const m = await db.media.get(id);
@@ -164,19 +179,20 @@ async function performSync(progress: (s: string) => void) {
         body: m.blob,
         signal: AbortSignal.timeout(240000),
       });
-      if (!res.ok) throw new Error(`Не удалось отправить «${track.title}»`);
+      if (!res.ok)
+        throw new Error(
+          tr("Не удалось отправить \u00AB{0}\u00BB", { "0": track.title }),
+        );
       guard();
       await db.media.update(m.id, { uploaded: true });
     }
-    progress("Объединяем библиотеку…");
+    progress(tr("Объединяем библиотеку\u2026"));
     for (let attempt = 0; attempt < 4; attempt++) {
       guard();
-      const remote = await api<{ revision: number; library: unknown }>(
-        "/library",
-        {},
-        30000,
-        connection,
-      );
+      const remote = await api<{
+        revision: number;
+        library: unknown;
+      }>("/library", {}, 30000, connection);
       const merged = mergeSnapshots(
         await snapshot(),
         snapshotSchema.parse(remote.library),
@@ -200,7 +216,7 @@ async function performSync(progress: (s: string) => void) {
       } catch (e) {
         if (
           !(e instanceof Error) ||
-          !e.message.includes("Конфликт") ||
+          !e.message.includes(tr("Конфликт")) ||
           attempt === 3
         )
           throw e;
@@ -212,12 +228,11 @@ async function performSync(progress: (s: string) => void) {
         syncError:
           error instanceof Error
             ? error.message
-            : "Не удалось синхронизировать",
+            : tr("Не удалось синхронизировать"),
       });
     throw error;
   }
 }
-
 const warmed = new Map<string, number>();
 let warming = 0;
 export async function warmTrack(track: Track) {

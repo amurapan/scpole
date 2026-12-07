@@ -1,3 +1,4 @@
+import { tr, getLocale } from "./i18n";
 import { z } from "zod";
 export const sourceSchema = z.enum([
   "local",
@@ -63,8 +64,12 @@ export interface HistoryItem {
   playedAt: number;
 }
 export const sourceNames: Record<Source, string> = {
-  local: "Моя музыка",
-  spotify: "Spotify · нет найденной записи",
+  get local() {
+    return tr("Моя музыка");
+  },
+  get spotify() {
+    return tr("Spotify \u00B7 нет найденной записи");
+  },
   youtube: "YouTube",
   soundcloud: "SoundCloud",
 };
@@ -74,13 +79,21 @@ export function formatTime(seconds: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 export function formatCount(n: number) {
-  const v = n % 100;
-  return `${n} ${v >= 11 && v <= 14 ? "треков" : n % 10 === 1 ? "трек" : n % 10 >= 2 && n % 10 <= 4 ? "трека" : "треков"}`;
+  const category = new Intl.PluralRules(getLocale()).select(n);
+  const word =
+    category === "one"
+      ? tr("трек")
+      : category === "few"
+        ? tr("трека")
+        : tr("треков");
+  return `${new Intl.NumberFormat(getLocale()).format(n)} ${word}`;
 }
-export function mergeRecords<T extends { id: string; updatedAt: number }>(
-  a: T[],
-  b: T[],
-): T[] {
+export function mergeRecords<
+  T extends {
+    id: string;
+    updatedAt: number;
+  },
+>(a: T[], b: T[]): T[] {
   const map = new Map(a.map((x) => [x.id, x]));
   for (const x of b) {
     const old = map.get(x.id);
@@ -106,9 +119,10 @@ export function safeArtwork(value?: string) {
     ? value
     : undefined;
 }
-export function normalizeProviderUrl(
-  input: string,
-): { source: Source; url: string } | null {
+export function normalizeProviderUrl(input: string): {
+  source: Source;
+  url: string;
+} | null {
   try {
     const u = new URL(input.trim());
     if (u.protocol !== "https:") return null;

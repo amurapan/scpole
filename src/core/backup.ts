@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { zip, unzip, strToU8, strFromU8 } from "fflate";
 import { snapshotSchema, mergeSnapshots } from "./model";
 import { db, snapshot, applySnapshot, persistMedia } from "./db";
@@ -16,7 +17,9 @@ export async function exportBackup(includeAudio: boolean) {
       size += m.blob.size;
       if (size > 512 * 1024 * 1024)
         throw new Error(
-          "Архив больше 512 МБ. Экспортируй только библиотеку, а аудио перенеси через сервер.",
+          tr(
+            "Архив больше 512 МБ. Экспортируй только библиотеку, а аудио перенеси через сервер.",
+          ),
         );
       files[`audio/${m.id}`] = new Uint8Array(await m.blob.arrayBuffer());
     }
@@ -40,7 +43,7 @@ export async function exportBackup(includeAudio: boolean) {
       directory: Directory.Cache,
       data,
     });
-    await Share.share({ title: "Резервная копия Поля", url: file.uri });
+    await Share.share({ title: tr("Резервная копия Поля"), url: file.uri });
   } else {
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -51,7 +54,8 @@ export async function exportBackup(includeAudio: boolean) {
   }
 }
 export async function restoreBackup(file: File) {
-  if (file.size > 600 * 1024 * 1024) throw new Error("Архив слишком большой");
+  if (file.size > 600 * 1024 * 1024)
+    throw new Error(tr("Архив слишком большой"));
   const bytes = new Uint8Array(await file.arrayBuffer());
   let budget = 0;
   const files = await new Promise<Record<string, Uint8Array>>(
@@ -62,14 +66,15 @@ export async function restoreBackup(file: File) {
           filter: (f) => {
             budget += f.originalSize;
             if (budget > 700 * 1024 * 1024)
-              throw new Error("Слишком большой распакованный архив");
+              throw new Error(tr("Слишком большой распакованный архив"));
             return f.name === "library.json" || /^audio\/[\w-]+$/.test(f.name);
           },
         },
         (err, data) => (err ? reject(err) : resolve(data)),
       ),
   );
-  if (!files["library.json"]) throw new Error("В архиве нет библиотеки Поля");
+  if (!files["library.json"])
+    throw new Error(tr("В архиве нет библиотеки Поля"));
   const data = snapshotSchema.parse(
     JSON.parse(strFromU8(files["library.json"])),
   );

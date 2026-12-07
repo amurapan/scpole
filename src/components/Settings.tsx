@@ -1,3 +1,5 @@
+import { localizeError, tr, getLocale } from "../core/i18n";
+import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
@@ -13,6 +15,9 @@ import {
   EyeOff,
   HardDrive,
   ExternalLink,
+  Languages,
+  SlidersHorizontal,
+  Palette,
 } from "lucide-react";
 import { useSettings, EQ_FREQUENCIES, EQ_PRESETS } from "../core/settings";
 import { applyEqualizer, isNative, setSleep, usePlayer } from "../core/player";
@@ -29,15 +34,17 @@ export function Equalizer() {
     <div className="eq-content">
       <div className="setting-row">
         <div>
-          <strong>Эквалайзер</strong>
+          <strong>{tr("Эквалайзер")}</strong>
           <p>
             {isNative
-              ? "Системный аудиодвижок использует настройки звука устройства."
-              : "10 полос. Настрой звук под свои наушники."}
+              ? tr(
+                  "Системный аудиодвижок использует настройки звука устройства.",
+                )
+              : tr("10 полос. Настрой звук под свои наушники.")}
           </p>
         </div>
         <input
-          aria-label="Включить эквалайзер"
+          aria-label={tr("Включить эквалайзер")}
           type="checkbox"
           className="switch"
           checked={s.eqEnabled && !isNative}
@@ -59,7 +66,7 @@ export function Equalizer() {
               task(applyEqualizer);
             }}
           >
-            {name}
+            {tr(name)}
           </button>
         ))}
       </div>
@@ -71,7 +78,7 @@ export function Equalizer() {
               {s.eq[i]}
             </span>
             <input
-              aria-label={`${frequency} Гц`}
+              aria-label={tr("{0} Гц", { "0": frequency })}
               type="range"
               min="-12"
               max="12"
@@ -92,8 +99,9 @@ export function Equalizer() {
         ))}
       </div>
       <p className="subtle">
-        При усилении частот громкость автоматически уменьшается, чтобы избежать
-        перегрузки.
+        {tr(
+          "При усилении частот громкость автоматически уменьшается, чтобы избежать перегрузки.",
+        )}
       </p>
     </div>
   );
@@ -101,6 +109,7 @@ export function Equalizer() {
 export function Settings() {
   const s = useSettings();
   const player = usePlayer();
+  const [section, setSection] = useState("appearance");
   const [url, setUrl] = useState(s.serverUrl);
   const [token, setToken] = useState(s.token);
   const [show, setShow] = useState(false);
@@ -130,28 +139,66 @@ export function Settings() {
   return (
     <div className="settings-page">
       <div className="page-title">
-        <span className="eyebrow">ПО-ТВОЕМУ</span>
-        <h1>Настройки</h1>
-        <p>Твоя музыка. Твои устройства. Твой звук.</p>
+        <span className="eyebrow">{tr("ПО-ТВОЕМУ")}</span>
+        <h1>{tr("Настройки")}</h1>
+        <p>{tr("Твоя музыка. Твои устройства. Твой звук.")}</p>
       </div>
-      <section className="settings-card">
+      <div
+        className="settings-nav"
+        role="tablist"
+        aria-label={tr("Разделы настроек")}
+      >
+        {[
+          { id: "appearance", label: tr("Оформление и язык"), icon: Palette },
+          { id: "playback", label: tr("Звук"), icon: SlidersHorizontal },
+          { id: "storage", label: tr("Хранилище"), icon: HardDrive },
+          { id: "devices", label: tr("Устройства"), icon: Server },
+        ].map(({ id, label, icon: Icon }) => (
+          <button
+            role="tab"
+            aria-selected={section === id}
+            key={id}
+            onClick={() => setSection(id)}
+          >
+            <Icon size={19} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <section
+        hidden={section !== "appearance"}
+        className="settings-card language-card"
+      >
+        <div className="setting-row">
+          <div className="card-heading">
+            <Languages />
+            <div>
+              <h2>{tr("Язык приложения")}</h2>
+              <p>{tr("Выбери язык, на котором тебе удобно.")}</p>
+            </div>
+          </div>
+          <LanguageSelect />
+        </div>
+      </section>
+      <section hidden={section !== "devices"} className="settings-card">
         <div className="card-heading">
           <Server />
           <div>
-            <h2>Синхронизация между устройствами</h2>
+            <h2>{tr("Синхронизация между устройствами")}</h2>
             <p>
-              Необязательно. Для поиска и прослушивания в приложении настройка
-              не нужна.
+              {tr(
+                "Необязательно. Для поиска и прослушивания в приложении настройка не нужна.",
+              )}
             </p>
           </div>
           <span className={`status-dot ${status ? "connected" : ""}`} />
         </div>
         <details className="help-details">
-          <summary>Настроить синхронизацию библиотеки</summary>
+          <summary>{tr("Настроить синхронизацию библиотеки")}</summary>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              work("Проверяем подключение…", async () => {
+              work(tr("Проверяем подключение\u2026"), async () => {
                 const clean = validateServerAddress(url);
                 const old = { serverUrl: s.serverUrl, token: s.token };
                 s.set({ serverUrl: clean, token: token.trim() });
@@ -168,8 +215,10 @@ export function Settings() {
                   }
                   notify(
                     result.providers && result.ffmpeg
-                      ? "Сервер подключён. Все источники готовы."
-                      : "Сервер подключён. Для поиска и аудио установи yt-dlp и ffmpeg.",
+                      ? tr("Сервер подключён. Все источники готовы.")
+                      : tr(
+                          "Сервер подключён. Для поиска и аудио установи yt-dlp и ffmpeg.",
+                        ),
                   );
                 } catch (e) {
                   s.set(old);
@@ -180,7 +229,7 @@ export function Settings() {
             }}
           >
             <label className="field">
-              Адрес сервера
+              {tr("Адрес сервера")}
               <input
                 type="url"
                 placeholder="https://music.example.com"
@@ -191,11 +240,11 @@ export function Settings() {
               />
             </label>
             <label className="field">
-              Ключ доступа
+              {tr("Ключ доступа")}
               <div className="secret-input">
                 <input
                   type={show ? "text" : "password"}
-                  placeholder="Ключ из файла access-token"
+                  placeholder={tr("Ключ из файла access-token")}
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   required
@@ -206,7 +255,7 @@ export function Settings() {
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={show ? "Скрыть ключ" : "Показать ключ"}
+                  aria-label={show ? tr("Скрыть ключ") : tr("Показать ключ")}
                   onClick={() => setShow(!show)}
                 >
                   {show ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -220,30 +269,34 @@ export function Settings() {
                 type="submit"
               >
                 <Check size={17} />
-                Сохранить и проверить
+                {tr("Сохранить и проверить")}
               </button>
               <button
                 className="secondary-button"
                 type="button"
                 disabled={!!busy || !s.serverUrl}
                 onClick={() =>
-                  work("Синхронизация…", () =>
+                  work(tr("Синхронизация\u2026"), () =>
                     syncLibrary(setBusy).then(() =>
-                      notify("Библиотека синхронизирована"),
+                      notify(tr("Библиотека синхронизирована")),
                     ),
                   )
                 }
               >
                 <RefreshCw size={16} />
-                Синхронизировать
+                {tr("Синхронизировать")}
               </button>
             </div>
           </form>
           {busy && <Spinner label={busy} />}
           <p className="subtle">
             {s.lastSync
-              ? `Последняя синхронизация: ${new Date(s.lastSync).toLocaleString("ru")}`
-              : "Подключи один сервер на всех устройствах, чтобы переносить библиотеку."}
+              ? tr("Последняя синхронизация: {0}", {
+                  "0": new Date(s.lastSync).toLocaleString(getLocale()),
+                })
+              : tr(
+                  "Подключи один сервер на всех устройствах, чтобы переносить библиотеку.",
+                )}
           </p>
           <label className="check-label">
             <input
@@ -251,64 +304,64 @@ export function Settings() {
               checked={s.autoSync}
               onChange={(e) => s.set({ autoSync: e.target.checked })}
             />
-            Автоматическая синхронизация
+            {tr("Автоматическая синхронизация")}
           </label>
           <p className="subtle">
-            При открытии и каждые две минуты, пока приложение на экране.
-            Передаются также импортированные аудиофайлы.
+            {tr(
+              "При открытии и каждые две минуты, пока приложение на экране. Передаются также импортированные аудиофайлы.",
+            )}
           </p>
           {s.syncError && (
             <p role="status" className="subtle">
-              Синхронизация: {s.syncError}. Следующая попытка — автоматически
-              или кнопкой выше.
+              {tr("Синхронизация: ")}
+              {localizeError(s.syncError)}
+              {tr(". Следующая попытка \u2014 автоматически или кнопкой выше.")}
             </p>
           )}
           {status && (
             <div className="connection-checks">
               <span className="badge">
                 <Check size={12} />
-                Библиотека
+                {tr("Библиотека")}
               </span>
               <span className={`badge ${!status.providers ? "warning" : ""}`}>
-                yt-dlp: {status.providers ? "готов" : "не установлен"}
+                yt-dlp: {status.providers ? tr("готов") : tr("не установлен")}
               </span>
               <span className={`badge ${!status.ffmpeg ? "warning" : ""}`}>
-                ffmpeg: {status.ffmpeg ? "готов" : "не установлен"}
+                ffmpeg: {status.ffmpeg ? tr("готов") : tr("не установлен")}
               </span>
             </div>
           )}
           <details className="help-details">
-            <summary>Как подключить другие устройства</summary>
+            <summary>{tr("Как подключить другие устройства")}</summary>
             <p>
-              Запусти сервер Поля на постоянно доступном компьютере или VPS. Для
-              доступа через интернет нужен HTTPS; дома можно подключиться по
-              Wi-Fi. Введи один и тот же адрес и ключ на всех устройствах и
-              нажми «Синхронизировать».
+              {tr(
+                "Запусти сервер Поля на постоянно доступном компьютере или VPS. Для доступа через интернет нужен HTTPS; дома можно подключиться по Wi-Fi. Введи один и тот же адрес и ключ на всех устройствах и нажми \u00ABСинхронизировать\u00BB.",
+              )}
             </p>
             <p>
-              Десктопное приложение запускает личный сервер на этом компьютере
-              автоматически. Его адрес 127.0.0.1 доступен только здесь.
-              Инструкция по удалённому доступу и Docker находится в README
-              проекта. Для подключения по Wi-Fi включи доступ в разделе ниже.
+              {tr(
+                "Десктопное приложение запускает личный сервер на этом компьютере автоматически. Его адрес 127.0.0.1 доступен только здесь. Инструкция по удалённому доступу и Docker находится в README проекта. Для подключения по Wi-Fi включи доступ в разделе ниже.",
+              )}
             </p>
             <p>
-              YouTube и SoundCloud подключаются через неофициальный адаптер
-              yt-dlp. Приватные, защищённые и регионально недоступные треки
-              могут не воспроизводиться. Обработчик встроен в приложение;
-              обновляй Поле для получения исправлений источников.
+              {tr(
+                "YouTube и SoundCloud подключаются через неофициальный адаптер yt-dlp. Приватные, защищённые и регионально недоступные треки могут не воспроизводиться. Обработчик встроен в приложение; обновляй Поле для получения исправлений источников.",
+              )}
             </p>
           </details>
         </details>
       </section>
-      <DesktopNetwork />
-      <section className="settings-card">
+      {section === "devices" && <DesktopNetwork />}
+      <section hidden={section !== "storage"} className="settings-card">
         <div className="card-heading">
           <HardDrive />
           <div>
-            <h2>Библиотека и резервные копии</h2>
+            <h2>{tr("Библиотека и резервные копии")}</h2>
             <p>
-              На этом устройстве: {((size || 0) / 1024 / 1024).toFixed(1)} МБ
-              аудио.
+              {tr("На этом устройстве: ")}
+              {((size || 0) / 1024 / 1024).toFixed(1)}
+              {tr(" МБ аудио.")}
             </p>
           </div>
         </div>
@@ -318,24 +371,24 @@ export function Settings() {
             checked={includeAudio}
             onChange={(e) => setIncludeAudio(e.target.checked)}
           />
-          Включить аудиофайлы в резервную копию
+          {tr("Включить аудиофайлы в резервную копию")}
         </label>
         <div className="button-row">
           <button
             className="secondary-button"
             disabled={!!busy}
             onClick={() =>
-              work("Создаём архив…", () => exportBackup(includeAudio))
+              work(tr("Создаём архив\u2026"), () => exportBackup(includeAudio))
             }
           >
             <Download size={17} />
-            Экспорт ZIP
+            {tr("Экспорт ZIP")}
           </button>
           <label
             className={`secondary-button file-button ${busy ? "disabled" : ""}`}
           >
             <Upload size={17} />
-            Восстановить
+            {tr("Восстановить")}
             <input
               type="file"
               accept=".zip,application/zip"
@@ -343,9 +396,9 @@ export function Settings() {
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f)
-                  work("Восстанавливаем…", async () => {
+                  work(tr("Восстанавливаем\u2026"), async () => {
                     const count = await restoreBackup(f);
-                    notify(`Восстановлено треков: ${count}`);
+                    notify(tr("Восстановлено треков: {0}", { "0": count }));
                   });
                 e.target.value = "";
               }}
@@ -353,49 +406,32 @@ export function Settings() {
           </label>
         </div>
         <p className="subtle">
-          Восстановление объединяет библиотеки. Ключ сервера не включается в
-          архив. Аудио хранится локально; резервная копия защищает от очистки
-          данных приложения.
+          {tr(
+            "Восстановление объединяет библиотеки. Ключ сервера не включается в архив. Аудио хранится локально; резервная копия защищает от очистки данных приложения.",
+          )}
         </p>
       </section>
-      <section className="settings-card">
+      <section hidden={section !== "playback"} className="settings-card">
         <Equalizer />
       </section>
-      <section className="settings-card">
-        <h2>Комфорт</h2>
+      <section hidden={section !== "playback"} className="settings-card">
+        <h2>{tr("Воспроизведение")}</h2>
         <div className="setting-row">
           <div>
-            <strong>Оформление</strong>
-            <p>Под настроение и время суток.</p>
-          </div>
-          <div className="segmented">
-            <button
-              className={s.theme === "dark" ? "active" : ""}
-              aria-label="Тёмная тема"
-              onClick={() => s.set({ theme: "dark" })}
-            >
-              <Moon size={17} />
-            </button>
-            <button
-              className={s.theme === "light" ? "active" : ""}
-              aria-label="Светлая тема"
-              onClick={() => s.set({ theme: "light" })}
-            >
-              <Sun size={17} />
-            </button>
-          </div>
-        </div>
-        <div className="setting-row">
-          <div>
-            <strong>Таймер сна</strong>
+            <strong>{tr("Таймер сна")}</strong>
             <p>
               {player.sleepAt
-                ? `Остановится в ${new Date(player.sleepAt).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}`
-                : "Музыка остановится сама."}
+                ? tr("Остановится в {0}", {
+                    "0": new Date(player.sleepAt).toLocaleTimeString(
+                      getLocale(),
+                      { hour: "2-digit", minute: "2-digit" },
+                    ),
+                  })
+                : tr("Музыка остановится сама.")}
             </p>
           </div>
           <select
-            aria-label="Таймер сна"
+            aria-label={tr("Таймер сна")}
             value={
               player.sleepAt
                 ? String(Math.round((player.sleepAt - Date.now()) / 60000))
@@ -403,46 +439,76 @@ export function Settings() {
             }
             onChange={(e) => setSleep(Number(e.target.value))}
           >
-            <option value="0">Выключен</option>
+            <option value="0">{tr("Выключен")}</option>
             {[15, 30, 45, 60, 90].map((n) => (
               <option value={n} key={n}>
-                {n} мин
+                {n}
+                {tr(" мин")}
               </option>
             ))}
           </select>
         </div>
         <details className="help-details">
-          <summary>Горячие клавиши</summary>
+          <summary>{tr("Горячие клавиши")}</summary>
           <p>
-            <kbd>Пробел</kbd> Пауза / воспроизведение
+            <kbd>{tr("Пробел")}</kbd>
+            {tr(" Пауза / воспроизведение")}
             <br />
-            <kbd>←</kbd> / <kbd>→</kbd> Назад / вперёд на 10 секунд
+            <kbd>←</kbd> / <kbd>→</kbd>
+            {tr(" Назад / вперёд на 10 секунд")}
             <br />
-            <kbd>Ctrl + →</kbd> Следующий трек
+            <kbd>Ctrl + →</kbd>
+            {tr(" Следующий трек")}
             <br />
-            <kbd>/</kbd> Поиск
+            <kbd>/</kbd>
+            {tr(" Поиск")}
             <br />
-            <kbd>Esc</kbd> Закрыть окно
+            <kbd>Esc</kbd>
+            {tr(" Закрыть окно")}
           </p>
         </details>
       </section>
-      <section className="settings-card">
+      <section hidden={section !== "appearance"} className="settings-card">
+        <div className="setting-row">
+          <div>
+            <strong>{tr("Оформление")}</strong>
+            <p>{tr("Под настроение и время суток.")}</p>
+          </div>
+          <div className="segmented">
+            <button
+              className={s.theme === "dark" ? "active" : ""}
+              aria-label={tr("Тёмная тема")}
+              onClick={() => s.set({ theme: "dark" })}
+            >
+              <Moon size={17} />
+            </button>
+            <button
+              className={s.theme === "light" ? "active" : ""}
+              aria-label={tr("Светлая тема")}
+              onClick={() => s.set({ theme: "light" })}
+            >
+              <Sun size={17} />
+            </button>
+          </div>
+        </div>
         <div className="card-heading">
           <Sun />
           <div>
-            <h2>Цвет твоего Поля</h2>
+            <h2>{tr("Цвет твоего Поля")}</h2>
             <p>
-              Material You: цвета обоев на Android 12+ или палитра на твой вкус.
+              {tr(
+                "Material You: цвета обоев на Android 12+ или палитра на твой вкус.",
+              )}
             </p>
           </div>
         </div>
         <div className="palette-options">
           {(
             [
-              { id: "system", name: "Цвета устройства" },
-              { id: "lavender", name: "Лаванда" },
-              { id: "mint", name: "Мята" },
-              { id: "peach", name: "Персик" },
+              { id: "system", name: tr("Цвета устройства") },
+              { id: "lavender", name: tr("Лаванда") },
+              { id: "mint", name: tr("Мята") },
+              { id: "peach", name: tr("Персик") },
             ] as const
           ).map((p) => (
             <button
@@ -460,22 +526,22 @@ export function Settings() {
       <div className="privacy-note">
         <Shield size={20} />
         <p>
-          <strong>Твоё пространство остаётся твоим.</strong>
+          <strong>{tr("Твоё пространство остаётся твоим.")}</strong>
           <br />
-          Без рекламы и встроенной аналитики. Данные отправляются только
-          выбранному музыкальному источнику. При включённой синхронизации данные
-          также передаются на подключённое устройство. Обложки внешних треков
-          загружаются с серверов источника.
+          {tr(
+            "Без рекламы и встроенной аналитики. Данные отправляются только выбранному музыкальному источнику. При включённой синхронизации данные также передаются на подключённое устройство. Обложки внешних треков загружаются с серверов источника.",
+          )}
         </p>
       </div>
       <p className="version">
-        ПОЛЕ · 1.3.0{" "}
+        Pole · 1.4.0{" "}
         <a
           href="https://github.com/amurapan/scpole/blob/main/THIRD-PARTY.md"
           target="_blank"
           rel="noreferrer"
         >
-          Исходники и лицензии <ExternalLink size={12} />
+          {tr("Исходники и лицензии ")}
+          <ExternalLink size={12} />
         </a>
       </p>
     </div>

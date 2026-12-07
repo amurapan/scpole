@@ -47,10 +47,45 @@ public class PlaybackService extends MediaSessionService {
             @Override public androidx.media3.exoplayer.source.MediaSource.Factory setDrmSessionManagerProvider(androidx.media3.exoplayer.drm.DrmSessionManagerProvider provider) { standard.setDrmSessionManagerProvider(provider); return this; }
             @Override public androidx.media3.exoplayer.source.MediaSource.Factory setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy policy) { standard.setLoadErrorHandlingPolicy(policy); return this; }
         };
-        ExoPlayer player = new ExoPlayer.Builder(this).setMediaSourceFactory(factory).build();
+        var loadControl = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 45000, 1000, 2000).build();
+        ExoPlayer player = new ExoPlayer.Builder(this).setMediaSourceFactory(factory).setLoadControl(loadControl).build();
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
         player.addListener(new androidx.media3.common.Player.Listener() {
+            private String retriedId = "";
+            private int playbackGeneration;
+            @Override public void onIsPlayingChanged(boolean playing) {
+                int generation = ++playbackGeneration;
+                // A successfully playing stream may expire hours later. Re-arm
+                // recovery only after sustained playback, never on a timer alone.
+                if (playing) statsHandler.postDelayed(() -> {
+                    if (generation == playbackGeneration && player.isPlaying()) retriedId = "";
+                }, 30000);
+            }
             @Override public void onMediaItemTransition(androidx.media3.common.MediaItem item, int reason) { ListeningStats.transition(); }
+            @Override public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                var item = player.getCurrentMediaItem();
+                android.util.Log.i("PolePlayback", "Playback error " + error.errorCode + ", ready=" + player.getPlayWhenReady() + ", source=" + (item == null || item.localConfiguration == null ? "none" : item.localConfiguration.uri.getScheme()));
+                if (item == null || item.localConfiguration == null || !"pole".equals(item.localConfiguration.uri.getScheme())) return;
+                String url = item.localConfiguration.uri.getQueryParameter("url");
+                CatalogEngine.invalidateStream(url);
+                boolean http = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
+                // One fresh resolution per failed item, including manifest and
+                // segment failures. No endless retry on unavailable tracks.
+                if (!http || item.mediaId.equals(retriedId) || !player.getPlayWhenReady()) return;
+                retriedId = item.mediaId;
+                android.util.Log.i("PolePlayback", "Refreshing catalog stream after HTTP rejection");
+                int index = player.getCurrentMediaItemIndex();
+                long position = player.getCurrentPosition();
+                statsHandler.post(() -> {
+                    var current = player.getCurrentMediaItem();
+                    if (session == null || player.getCurrentMediaItemIndex() != index || current == null || !current.mediaId.equals(item.mediaId) || !player.getPlayWhenReady()) return;
+                    // Replacing the source forces Media3 to resolve again; prepare
+                    // alone can retain the failed child source and its signed URL.
+                    player.replaceMediaItem(index, item);
+                    player.seekTo(index, position);
+                    player.prepare();
+                });
+            }
         });
         player.setHandleAudioBecomingNoisy(true);
         player.setWakeMode(C.WAKE_MODE_NETWORK);

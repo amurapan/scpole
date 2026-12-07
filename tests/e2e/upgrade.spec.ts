@@ -64,6 +64,19 @@ test("switching source repeats the current query without pressing Find", async (
       exact: true,
     }),
   ).toBeVisible();
+  await page
+    .locator(".main-nav,.mobile-nav")
+    .getByRole("button", { name: "Моя музыка", exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page
+    .locator(".main-nav,.mobile-nav")
+    .getByRole("button", { name: /^(Поиск|Открывать)$/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.getByLabel("Поиск музыки")).toHaveValue("ambient");
   expect(
     calls.some((x) => x.includes("soundcloud") && x.includes("ambient")),
   ).toBe(true);
@@ -74,6 +87,7 @@ test("switching source repeats the current query without pressing Find", async (
       exact: true,
     }),
   ).toBeVisible();
+  expect(calls).toHaveLength(2);
 });
 test("imports a playlist, retains Spotify placeholders and opens recap", async ({
   page,
@@ -143,10 +157,10 @@ test("imports a playlist, retains Spotify placeholders and opens recap", async (
     page.getByRole("button", { name: "Воспроизвести Exclusive" }),
   ).toBeDisabled();
   await page
-    .getByRole("button", { name: /^(Главная|Слушать)$/ })
+    .getByRole("button", { name: /^(Медиатека|Моя музыка)$/ })
     .filter({ visible: true })
     .click();
-  await page.getByRole("button", { name: /Моё Поле.*итоги/i }).click();
+  await page.getByRole("button", { name: /^Моё Поле/i }).click();
   await expect(
     page.getByText("Твоя история начинается со звука"),
   ).toBeVisible();
@@ -171,10 +185,10 @@ test("recap counts actual playback and exports a shareable PNG", async ({
   ).toBeVisible();
   await page.waitForTimeout(3500);
   await page
-    .getByRole("button", { name: "Главная", exact: true })
+    .getByRole("button", { name: "Моя музыка", exact: true })
     .filter({ visible: true })
     .click();
-  await page.getByRole("button", { name: /Моё Поле.*итоги/i }).click();
+  await page.getByRole("button", { name: /^Моё Поле/i }).click();
   await expect(
     page.getByRole("heading", { name: "Твои треки", exact: true }),
   ).toBeVisible();

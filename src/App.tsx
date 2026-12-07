@@ -1,5 +1,9 @@
+import { localizeError, tr } from "./core/i18n";
+import { useLocale, getLocale } from "./core/i18n";
 import { PlaylistImport } from "./components/PlaylistImport";
 import { Recap } from "./components/Recap";
+import { Discovery } from "./components/Discovery";
+import { SearchCache } from "./core/search-cache";
 import { usePlaylistRefresh } from "./core/playlist-refresh";
 import { fetchPlaylist, saveImportedPlaylist } from "./core/playlist-import";
 import { useMaterialTheme } from "./core/material-theme";
@@ -59,6 +63,7 @@ import {
 import { useSettings } from "./core/settings";
 import {
   searchRemote,
+  warmTrack,
   resolveLink,
   syncLibrary,
   downloadTrack,
@@ -80,41 +85,60 @@ type View =
   | "recap"
   | `playlist:${string}`;
 type Dialog =
-  | { type: "create"; track?: Track }
-  | { type: "link" }
-  | { type: "playlist" | "edit" | "delete"; track: Track }
-  | { type: "rename"; playlist: Playlist }
-  | { type: "deletePlaylist"; playlist: Playlist }
-  | { type: "eq" }
-  | { type: "importPlaylist" }
+  | {
+      type: "create";
+      track?: Track;
+    }
+  | {
+      type: "link";
+    }
+  | {
+      type: "playlist" | "edit" | "delete";
+      track: Track;
+    }
+  | {
+      type: "rename";
+      playlist: Playlist;
+    }
+  | {
+      type: "deletePlaylist";
+      playlist: Playlist;
+    }
+  | {
+      type: "eq";
+    }
+  | {
+      type: "importPlaylist";
+    }
   | null;
-const moods = [
-  {
-    name: "Вне алгоритмов",
-    tag: "underground indie experimental music",
-    className: "mood-olive",
-    description: "Независимые. Непохожие.",
-  },
-  {
-    name: "Глубже в электронику",
-    tag: "deep electronic ambient mix",
-    className: "mood-purple",
-    description: "Текстуры, ритмы, пространства.",
-  },
-  {
-    name: "Замедлиться",
-    tag: "ambient downtempo chill",
-    className: "mood-brown",
-    description: "Пусть всё подождёт.",
-  },
-  {
-    name: "Живой звук",
-    tag: "live session alternative music",
-    className: "mood-blue",
-    description: "Слышно каждую деталь.",
-  },
-];
 export default function App() {
+  useLocale();
+  const moods = [
+    {
+      name: tr("Вне алгоритмов"),
+      tag: "underground indie experimental music",
+      className: "mood-olive",
+      description: tr("Независимые. Непохожие."),
+    },
+    {
+      name: tr("Глубже в электронику"),
+      tag: "deep electronic ambient mix",
+      className: "mood-purple",
+      description: tr("Текстуры, ритмы, пространства."),
+    },
+    {
+      name: tr("Замедлиться"),
+      tag: "ambient downtempo chill",
+      className: "mood-brown",
+      description: tr("Пусть всё подождёт."),
+    },
+    {
+      name: tr("Живой звук"),
+      tag: "live session alternative music",
+      className: "mood-blue",
+      description: tr("Слышно каждую деталь."),
+    },
+  ];
   useAutoSync();
   usePlaylistRefresh();
   useMaterialTheme();
@@ -153,6 +177,7 @@ export default function App() {
   const searchInput = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
   const searchVersion = useRef(0);
+  const searchCache = useRef(new SearchCache());
   const prefs = useSettings();
   const toast = useUI();
   const allTracks = useLiveQuery(() => db.tracks.toArray(), []) || [];
@@ -176,8 +201,6 @@ export default function App() {
   const nav = (v: View) => {
     setView(v);
     setGroup(null);
-    setQuery("");
-    setSearchError("");
     window.scrollTo(0, 0);
   };
   useEffect(() => {
@@ -228,7 +251,10 @@ export default function App() {
     const desktop = (
       window as unknown as {
         poleDesktop?: {
-          bootstrap: () => Promise<{ serverUrl: string; token: string }>;
+          bootstrap: () => Promise<{
+            serverUrl: string;
+            token: string;
+          }>;
         };
       }
     ).poleDesktop;
@@ -272,13 +298,18 @@ export default function App() {
   const onAction: TrackAction = (type, track) => open({ type, track });
   async function doImport(files: File[]) {
     if (importing) return;
-    setImporting("Читаем музыку…");
+    setImporting(tr("Читаем музыку\u2026"));
     try {
       const result = await importFiles(files, (done, total) =>
-        setImporting(`Импорт: ${done} из ${total}`),
+        setImporting(tr("Импорт: {0} из {1}", { "0": done, "1": total })),
       );
       notify(
-        `Добавлено: ${result.added}${result.skipped ? ` · Уже в библиотеке: ${result.skipped}` : ""}`,
+        tr("Добавлено: {0}{1}", {
+          "0": result.added,
+          "1": result.skipped
+            ? tr(" \u00B7 Уже в библиотеке: {0}", { "0": result.skipped })
+            : "",
+        }),
       );
       if (result.errors.length)
         report(new Error(result.errors.slice(0, 3).join("\n")));
@@ -295,23 +326,35 @@ export default function App() {
     setQuery(text);
     if (provider === "library") return;
     if (text.trim().length < 2) {
-      setSearchError("Введи хотя бы два символа");
+      setSearchError(tr("Введи хотя бы два символа"));
       return;
     }
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
     const version = ++searchVersion.current;
+    const cached = searchCache.current.get(text, provider);
+    if (cached) {
+      setResults(cached);
+      setSearching(false);
+      setSearched(true);
+      setSearchError("");
+      return;
+    }
     setSearching(true);
     setSearched(true);
     setSearchError("");
     setResults([]);
     try {
       const data = await searchRemote(text.trim(), provider, controller.signal);
-      if (version === searchVersion.current) setResults(data);
+      searchCache.current.put(text, provider, data);
+      if (version === searchVersion.current) {
+        setResults(data);
+        if (data[0]) void warmTrack(data[0]);
+      }
     } catch (e) {
       if (version === searchVersion.current && !controller.signal.aborted)
-        setSearchError(e instanceof Error ? e.message : "Поиск недоступен");
+        setSearchError(e instanceof Error ? e.message : tr("Поиск недоступен"));
     } finally {
       if (version === searchVersion.current) setSearching(false);
     }
@@ -322,7 +365,6 @@ export default function App() {
     setQuery(tag);
     if (source === "youtube") void doSearch(tag, "youtube");
   }
-
   let list = tracks;
   if (view === "favorites") list = likes;
   if (view === "offline") list = tracks.filter((t) => offlineIds.has(t.id));
@@ -340,7 +382,7 @@ export default function App() {
         ? t.album === group.value
         : t.artist === group.value,
     );
-  if (query && (view !== "search" || source === "library")) {
+  if (query && view === "search" && source === "library") {
     const q = query.toLocaleLowerCase();
     list = list.filter((t) =>
       `${t.title} ${t.artist} ${t.album} ${t.genre}`
@@ -351,26 +393,26 @@ export default function App() {
   if (!playlist)
     list = [...list].sort(
       sort === "title"
-        ? (a, b) => a.title.localeCompare(b.title, "ru")
+        ? (a, b) => a.title.localeCompare(b.title, getLocale())
         : sort === "artist"
-          ? (a, b) => a.artist.localeCompare(b.artist, "ru")
+          ? (a, b) => a.artist.localeCompare(b.artist, getLocale())
           : (a, b) => b.addedAt - a.addedAt,
     );
   const title =
     view === "library"
-      ? "Медиатека"
+      ? tr("Моя музыка")
       : view === "favorites"
-        ? "Любимые треки"
+        ? tr("Любимые треки")
         : view === "offline"
-          ? "Без интернета"
-          : playlist?.name || "Плейлист";
+          ? tr("Без интернета")
+          : playlist?.name || tr("Плейлист");
   const addButton = (
     <button
       className="primary-button"
       onClick={() => fileInput.current?.click()}
     >
       <Plus size={17} />
-      Добавить музыку
+      {tr("Добавить музыку")}
     </button>
   );
   return (
@@ -393,31 +435,31 @@ export default function App() {
       }}
     >
       <a className="skip-link" href="#main">
-        К содержимому
+        {tr("К содержимому")}
       </a>
       <aside className="sidebar">
         <button
           className="brand"
           onClick={() => nav("home")}
-          aria-label="Поле — главная"
+          aria-label={tr("Поле \u2014 главная")}
         >
           <span className="brand-mark">
             <AudioLines />
           </span>
           <span>
-            поле<span className="brand-dot">.</span>
+            {tr("поле")}
+            <span className="brand-dot">.</span>
           </span>
         </button>
-        <span className="sidebar-caption">ПРОСТРАНСТВО ДЛЯ МУЗЫКИ</span>
-        <nav className="main-nav" aria-label="Основная навигация">
+        <span className="sidebar-caption">{tr("ПРОСТРАНСТВО ДЛЯ МУЗЫКИ")}</span>
+        <nav className="main-nav" aria-label={tr("Основная навигация")}>
           {(
             [
-              { id: "home", label: "Главная", icon: House },
-              { id: "search", label: "Открывать", icon: Search },
-              { id: "library", label: "Медиатека", icon: Library },
-              { id: "favorites", label: "Любимые треки", icon: Heart },
-              { id: "offline", label: "Без интернета", icon: Download },
-              { id: "recap", label: "Моё Поле", icon: Sparkles },
+              { id: "home", label: tr("Главная"), icon: House },
+              { id: "search", label: tr("Открывать"), icon: Search },
+              { id: "library", label: tr("Моя музыка"), icon: Library },
+              { id: "favorites", label: tr("Любимые треки"), icon: Heart },
+              { id: "offline", label: tr("Без интернета"), icon: Download },
             ] as const
           ).map((n) => (
             <button
@@ -434,10 +476,10 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-section">
-          <span>МОИ ПЛЕЙЛИСТЫ</span>
+          <span>{tr("МОИ ПЛЕЙЛИСТЫ")}</span>
           <button
             className="icon-button"
-            aria-label="Создать плейлист"
+            aria-label={tr("Создать плейлист")}
             onClick={() => open({ type: "create" })}
           >
             <Plus size={18} />
@@ -465,20 +507,22 @@ export default function App() {
               className="create-hint"
               onClick={() => open({ type: "create" })}
             >
-              Для дороги, вечера
+              {tr("Для дороги, вечера")}
               <br />
-              или чего-то своего.
+              {tr("или чего-то своего.")}
               <span>
-                Создать первый <Plus size={13} />
+                {tr("Создать первый ")}
+                <Plus size={13} />
               </span>
             </button>
           )}
         </div>
         <div className="sidebar-bottom">
           <div className="personal-label">
-            <span className="personal-avatar">Я</span>
+            <span className="personal-avatar">{tr("Я")}</span>
             <span>
-              Личное пространство<small>Без лишнего шума</small>
+              {tr("Личное пространство")}
+              <small>{tr("Без лишнего шума")}</small>
             </span>
           </div>
           <button
@@ -486,7 +530,7 @@ export default function App() {
             onClick={() => nav("settings")}
           >
             <SettingsIcon size={19} />
-            Настройки
+            {tr("Настройки")}
             <span
               className={`status-dot ${prefs.serverUrl ? "connected" : ""}`}
             />
@@ -505,12 +549,12 @@ export default function App() {
             <Search size={19} />
             <input
               ref={searchInput}
-              aria-label="Поиск музыки"
-              placeholder="Трек, исполнитель или новый звук"
+              aria-label={tr("Поиск музыки")}
+              placeholder={tr("Трек, исполнитель или новый звук")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                if (view === "home" || view === "settings") setView("search");
+                setView("search");
               }}
             />
             <kbd>/</kbd>
@@ -518,8 +562,12 @@ export default function App() {
               <button
                 type="button"
                 className="icon-button"
-                aria-label="Очистить поиск"
+                aria-label={tr("Очистить поиск")}
                 onClick={() => {
+                  abort.current?.abort();
+                  searchVersion.current++;
+                  setSearching(false);
+                  setSearchError("");
                   setQuery("");
                   setResults([]);
                   setSearched(false);
@@ -533,14 +581,14 @@ export default function App() {
             <button
               className="icon-button sync-top"
               disabled={!prefs.serverUrl || syncing}
-              aria-label="Синхронизировать библиотеку"
-              title="Синхронизировать"
+              aria-label={tr("Синхронизировать библиотеку")}
+              title={tr("Синхронизировать")}
               onClick={() =>
                 task(async () => {
                   setSyncing(true);
                   try {
                     await syncLibrary();
-                    notify("Библиотека синхронизирована");
+                    notify(tr("Библиотека синхронизирована"));
                   } finally {
                     setSyncing(false);
                   }
@@ -550,19 +598,19 @@ export default function App() {
               <RefreshCw size={18} className={syncing ? "spin" : ""} />
             </button>
             <button
-              aria-label="Добавить"
+              aria-label={tr("Добавить")}
               className="add-top"
               onClick={() => open({ type: "link" })}
             >
               <Plus size={17} />
-              <span>Добавить</span>
+              <span>{tr("Добавить")}</span>
             </button>
           </div>
         </header>
         {!online && (
           <div className="offline-banner">
             <WifiOff size={15} />
-            Ты офлайн. Сохранённая музыка остаётся с тобой.
+            {tr("Ты офлайн. Сохранённая музыка остаётся с тобой.")}
           </div>
         )}
         <main id="main" className="main-content">
@@ -570,34 +618,35 @@ export default function App() {
             <>
               <div className="home-heading">
                 <div>
-                  <span className="eyebrow">ХОРОШО, ЧТО ТЫ ЗДЕСЬ</span>
+                  <span className="eyebrow">{tr("ХОРОШО, ЧТО ТЫ ЗДЕСЬ")}</span>
                   <h1>
-                    На твоей волне<span className="heading-dot">.</span>
+                    {tr("На твоей волне")}
+                    <span className="heading-dot">.</span>
                   </h1>
                 </div>
                 <span className="date-label">
-                  {new Date().toLocaleDateString("ru", {
+                  {new Date().toLocaleDateString(getLocale(), {
                     day: "numeric",
                     month: "long",
                   })}
-                  <span>Время слушать</span>
+                  <span>{tr("Время слушать")}</span>
                 </span>
               </div>
               <section className="hero">
                 <div className="hero-copy">
                   <span className="hero-kicker">
                     <span />
-                    ТВОЙ ЛИЧНЫЙ МУЗЫКАЛЬНЫЙ МИР
+                    {tr("ТВОЙ ЛИЧНЫЙ МУЗЫКАЛЬНЫЙ МИР")}
                   </span>
                   <h2>
-                    Больше музыки.
+                    {tr("Больше музыки.")}
                     <br />
-                    <em>Ближе к себе.</em>
+                    <em>{tr("Ближе к себе.")}</em>
                   </h2>
                   <p>
-                    Любимые треки, редкие находки и всё,
-                    <br className="desktop-break" /> что звучит в твоём ритме. В
-                    одном месте.
+                    {tr("Любимые треки, редкие находки и всё,")}
+                    <br className="desktop-break" />
+                    {tr(" что звучит в твоём ритме. В одном месте.")}
                   </p>
                   <button
                     className="hero-button"
@@ -612,11 +661,13 @@ export default function App() {
                     ) : (
                       <Plus size={18} />
                     )}{" "}
-                    {tracks.length ? "Включить мою музыку" : "Найти музыку"}
+                    {tracks.length
+                      ? tr("Включить мою музыку")
+                      : tr("Найти музыку")}
                   </button>
                   <span className="hero-footnote">
                     <Headphones size={13} />
-                    Пространство, в котором слышно тебя
+                    {tr("Пространство, в котором слышно тебя")}
                   </span>
                 </div>
                 <div className="hero-art" aria-hidden="true">
@@ -627,9 +678,9 @@ export default function App() {
                     <div className="vinyl-label">
                       <AudioLines />
                       <span>
-                        ПОЛЕ
+                        {tr("ПОЛЕ")}
                         <br />
-                        ТВОЕГО ЗВУКА
+                        {tr("ТВОЕГО ЗВУКА")}
                       </span>
                     </div>
                   </div>
@@ -647,8 +698,11 @@ export default function App() {
                     <Heart size={21} fill="currentColor" />
                   </span>
                   <span>
-                    <strong>Любимое</strong>
-                    <small>{formatCount(likes.length)} · всегда рядом</small>
+                    <strong>{tr("Любимое")}</strong>
+                    <small>
+                      {formatCount(likes.length)}
+                      {tr(" \u00B7 всегда рядом")}
+                    </small>
                   </span>
                   <ArrowUpRight size={18} />
                 </button>
@@ -657,8 +711,8 @@ export default function App() {
                     <Download size={21} />
                   </span>
                   <span>
-                    <strong>Без интернета</strong>
-                    <small>Музыка с собой</small>
+                    <strong>{tr("Без интернета")}</strong>
+                    <small>{tr("Музыка с собой")}</small>
                   </span>
                   <ArrowUpRight size={18} />
                 </button>
@@ -670,8 +724,8 @@ export default function App() {
                     <LinkIcon size={21} />
                   </span>
                   <span>
-                    <strong>Есть ссылка?</strong>
-                    <small>YouTube или SoundCloud</small>
+                    <strong>{tr("Есть ссылка?")}</strong>
+                    <small>{tr("YouTube или SoundCloud")}</small>
                   </span>
                   <ArrowUpRight size={18} />
                 </button>
@@ -683,19 +737,10 @@ export default function App() {
                 >
                   <Download />
                   <span>
-                    <strong>Вся коллекция рядом</strong>
-                    <small>Импорт из YouTube, SoundCloud и Spotify</small>
-                  </span>
-                  <ArrowRight />
-                </button>
-                <button
-                  className="feature-card recap-entry"
-                  onClick={() => nav("recap")}
-                >
-                  <Sparkles />
-                  <span>
-                    <strong>Моё Поле</strong>
-                    <small>Твои минуты, исполнители и итоги года</small>
+                    <strong>{tr("Вся коллекция рядом")}</strong>
+                    <small>
+                      {tr("Импорт из YouTube, SoundCloud и Spotify")}
+                    </small>
                   </span>
                   <ArrowRight />
                 </button>
@@ -706,20 +751,23 @@ export default function App() {
                   <div>
                     <h2>
                       {recent.length
-                        ? "Снова послушать"
-                        : "Начни свою коллекцию"}
+                        ? tr("Снова послушать")
+                        : tr("Начни свою коллекцию")}
                     </h2>
                     <p>
                       {recent.length
-                        ? "Некоторые треки хочется оставить рядом."
-                        : "Любимая музыка уже где-то есть. Соберём её здесь."}
+                        ? tr("Некоторые треки хочется оставить рядом.")
+                        : tr(
+                            "Любимая музыка уже где-то есть. Соберём её здесь.",
+                          )}
                     </p>
                   </div>
                   <button
                     className="text-button"
                     onClick={() => nav("library")}
                   >
-                    Медиатека <ArrowRight size={15} />
+                    {tr("Медиатека ")}
+                    <ArrowRight size={15} />
                   </button>
                 </div>
                 {recent.length ? (
@@ -752,11 +800,11 @@ export default function App() {
                       </span>
                     </span>
                     <div>
-                      <h3>Твои файлы. Твои любимые треки.</h3>
+                      <h3>{tr("Твои файлы. Твои любимые треки.")}</h3>
                       <p>
-                        Перетащи сюда музыку или выбери файлы.
+                        {tr("Перетащи сюда музыку или выбери файлы.")}
                         <br />
-                        Обложки, исполнители и альбомы найдутся в тегах.
+                        {tr("Обложки, исполнители и альбомы найдутся в тегах.")}
                       </p>
                       <span className="file-formats">
                         MP3 · FLAC · M4A · OGG · WAV
@@ -767,7 +815,7 @@ export default function App() {
                       onClick={() => fileInput.current?.click()}
                     >
                       <Upload size={16} />
-                      Выбрать файлы
+                      {tr("Выбрать файлы")}
                     </button>
                   </div>
                 )}
@@ -775,11 +823,12 @@ export default function App() {
               <section>
                 <div className="section-heading">
                   <div>
-                    <h2>За пределами привычного</h2>
-                    <p>Найди звук, который ещё не встречался.</p>
+                    <h2>{tr("За пределами привычного")}</h2>
+                    <p>{tr("Найди звук, который ещё не встречался.")}</p>
                   </div>
                   <span className="tiny-label">
-                    ОТКРЫВАЙ СВОЁ <ArrowUpRight size={14} />
+                    {tr("ОТКРЫВАЙ СВОЁ ")}
+                    <ArrowUpRight size={14} />
                   </span>
                 </div>
                 <div className="mood-grid">
@@ -806,18 +855,56 @@ export default function App() {
               </section>
               <div className="home-footer">
                 <AudioLines size={18} />
-                Хорошей музыке нужно только твоё внимание.
-                <span>ПОЛЕ / ЛИЧНОЕ</span>
+                {tr("Хорошей музыке нужно только твоё внимание.")}
+                <span>{tr("ПОЛЕ / ЛИЧНОЕ")}</span>
               </div>
             </>
           )}
-          {view === "recap" && <Recap />}
+          {view === "recap" && (
+            <>
+              <button className="text-button" onClick={() => nav("library")}>
+                <ChevronLeft size={18} />
+                {tr("Моя музыка")}
+              </button>
+              <Recap />
+            </>
+          )}
+          {view === "library" && !group && (
+            <div className="library-shortcuts">
+              <button onClick={() => nav("favorites")}>
+                <Heart />
+                <span>
+                  <strong>{tr("Сохранённые треки")}</strong>
+                  <small>{formatCount(likes.length)}</small>
+                </span>
+                <ArrowRight size={18} />
+              </button>
+              <button onClick={() => setTab("playlists")}>
+                <ListMusic />
+                <span>
+                  <strong>{tr("Мои плейлисты")}</strong>
+                  <small>{tr("Собранные и импортированные")}</small>
+                </span>
+                <ArrowRight size={18} />
+              </button>
+              <button onClick={() => nav("recap")}>
+                <Sparkles />
+                <span>
+                  <strong>{tr("Моё Поле")}</strong>
+                  <small>{tr("Мои вкусы и итоги прослушивания")}</small>
+                </span>
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          )}
           {view === "search" && (
             <>
               <div className="page-title">
-                <span className="eyebrow">ЕЩЁ СТОЛЬКО НЕСЛЫШАННОГО</span>
-                <h1>Открывать</h1>
-                <p>Ищи знакомое. Находи неожиданное.</p>
+                <span className="eyebrow">
+                  {tr("ЕЩЁ СТОЛЬКО НЕСЛЫШАННОГО")}
+                </span>
+                <h1>{tr("Открывать")}</h1>
+                <p>{tr("Ищи знакомое. Находи неожиданное.")}</p>
               </div>
               <div className="search-controls">
                 <div className="tabs">
@@ -827,7 +914,7 @@ export default function App() {
                       className={source === v ? "active" : ""}
                       onClick={() => setSource(v)}
                     >
-                      {v === "library" ? "Моя музыка" : sourceNames[v]}
+                      {v === "library" ? tr("Моя музыка") : sourceNames[v]}
                     </button>
                   ))}
                 </div>
@@ -837,15 +924,17 @@ export default function App() {
                   onClick={() => doSearch()}
                 >
                   <Search size={17} />
-                  Найти
+                  {tr("Найти")}
                 </button>
               </div>
               {searching ? (
                 <div className="search-loading">
                   <Spinner
-                    label={`Ищем в ${source === "youtube" ? "YouTube" : "SoundCloud"}…`}
+                    label={tr("Ищем в {0}\u2026", {
+                      "0": source === "youtube" ? "YouTube" : "SoundCloud",
+                    })}
                   />
-                  <p>Иногда источнику нужно немного времени.</p>
+                  <p>{tr("Иногда источнику нужно немного времени.")}</p>
                   <button
                     className="text-button"
                     onClick={() => {
@@ -854,18 +943,18 @@ export default function App() {
                       setSearching(false);
                     }}
                   >
-                    Отменить
+                    {tr("Отменить")}
                   </button>
                 </div>
               ) : searchError ? (
                 <div className="search-error" role="status">
-                  <p>{searchError}</p>
+                  <p>{localizeError(searchError)}</p>
                   {(hasBuiltInCatalog() || prefs.serverUrl) && (
                     <button
                       className="secondary-button"
                       onClick={() => doSearch()}
                     >
-                      Найти треки
+                      {tr("Найти треки")}
                     </button>
                   )}
                 </div>
@@ -875,31 +964,39 @@ export default function App() {
                   onAction={onAction}
                   emptyText={
                     query
-                      ? "Ничего не нашлось. Попробуй другое название."
-                      : "Добавь музыку или выбери YouTube / SoundCloud."
+                      ? tr("Ничего не нашлось. Попробуй другое название.")
+                      : tr("Добавь музыку или выбери YouTube / SoundCloud.")
                   }
                 />
               ) : results.length ? (
                 <>
                   <div className="results-meta">
-                    Найдено: {results.length}
-                    <span>Источник: {sourceNames[source]}</span>
+                    {tr("Найдено: ")}
+                    {results.length}
+                    <span>
+                      {tr("Источник: ")}
+                      {sourceNames[source]}
+                    </span>
                   </div>
                   <TrackList tracks={results} onAction={onAction} />
                 </>
-              ) : (
+              ) : searched ? (
                 <Empty
                   icon={<Search />}
                   title={
                     searched
-                      ? "Пока ничего не нашлось"
-                      : "Как звучит твоё настроение?"
+                      ? tr("Пока ничего не нашлось")
+                      : tr("Как звучит твоё настроение?")
                   }
                 >
                   {searched
-                    ? "Попробуй другой запрос или источник."
-                    : "Введи название трека, исполнителя или жанра в строке сверху."}
+                    ? tr("Попробуй другой запрос или источник.")
+                    : tr(
+                        "Введи название трека, исполнителя или жанра в строке сверху.",
+                      )}
                 </Empty>
+              ) : (
+                <Discovery onSearch={(text) => doSearch(text)} />
               )}
               <div className="search-suggestions">
                 {[
@@ -926,7 +1023,10 @@ export default function App() {
           )}
           {playlist?.external && (
             <div className="playlist-import-tools">
-              <span className="badge">Из {playlist.external.source}</span>
+              <span className="badge">
+                {tr("Из ")}
+                {playlist.external.source}
+              </span>
               <button
                 className="secondary-button"
                 disabled={syncing}
@@ -940,7 +1040,7 @@ export default function App() {
                         playlist.external!.autoRefresh,
                         playlist.id,
                       );
-                      notify("Новые треки добавлены");
+                      notify(tr("Новые треки добавлены"));
                     } finally {
                       setSyncing(false);
                     }
@@ -948,7 +1048,7 @@ export default function App() {
                 }
               >
                 <RefreshCw size={16} />
-                Обновить из источника
+                {tr("Обновить из источника")}
               </button>
               <label className="check-label">
                 <input
@@ -968,10 +1068,10 @@ export default function App() {
                     )
                   }
                 />
-                Проверять автоматически
+                {tr("Проверять автоматически")}
               </label>
               <span className="subtle">
-                Обновление добавляет новые треки, не удаляя твои.
+                {tr("Обновление добавляет новые треки, не удаляя твои.")}
               </span>
             </div>
           )}
@@ -984,7 +1084,7 @@ export default function App() {
                   onClick={() => setGroup(null)}
                 >
                   <ChevronLeft size={16} />
-                  Назад в медиатеку
+                  {tr("Назад в медиатеку")}
                 </button>
               )}
               <div
@@ -1008,19 +1108,24 @@ export default function App() {
                 <div>
                   <span className="eyebrow">
                     {playlist
-                      ? "ТВОЙ ПЛЕЙЛИСТ"
+                      ? tr("ТВОЙ ПЛЕЙЛИСТ")
                       : group
                         ? group.kind === "album"
-                          ? "АЛЬБОМ"
-                          : "ИСПОЛНИТЕЛЬ"
-                        : "ТВОЯ КОЛЛЕКЦИЯ"}
+                          ? tr("АЛЬБОМ")
+                          : tr("ИСПОЛНИТЕЛЬ")
+                        : tr("ТВОЯ КОЛЛЕКЦИЯ")}
                   </span>
                   <h1>{group?.value || title}</h1>
                   <p>
                     {formatCount(list.length)}
                     {list.length > 0 &&
-                      ` · ${Math.round(list.reduce((n, t) => n + t.duration, 0) / 60)} мин`}
-                    {view === "offline" && " · сохранено на этом устройстве"}
+                      tr(" \u00B7 {0} мин", {
+                        "0": Math.round(
+                          list.reduce((n, t) => n + t.duration, 0) / 60,
+                        ),
+                      })}
+                    {view === "offline" &&
+                      tr(" \u00B7 сохранено на этом устройстве")}
                   </p>
                 </div>
               </div>
@@ -1028,7 +1133,9 @@ export default function App() {
                 <div className="button-row">
                   <button
                     className="round-play"
-                    aria-label={`Слушать ${group?.value || title}`}
+                    aria-label={tr("Слушать {0}", {
+                      "0": group?.value || title,
+                    })}
                     disabled={!list.length}
                     onClick={() => task(() => playQueue(list))}
                   >
@@ -1038,12 +1145,16 @@ export default function App() {
                     <div className="tabs compact">
                       {(
                         [
-                          { v: "tracks", label: "Треки", icon: Music2 },
-                          { v: "albums", label: "Альбомы", icon: Disc3 },
-                          { v: "artists", label: "Исполнители", icon: Users },
+                          { v: "tracks", label: tr("Треки"), icon: Music2 },
+                          { v: "albums", label: tr("Альбомы"), icon: Disc3 },
+                          {
+                            v: "artists",
+                            label: tr("Исполнители"),
+                            icon: Users,
+                          },
                           {
                             v: "playlists",
-                            label: "Плейлисты",
+                            label: tr("Плейлисты"),
                             icon: ListMusic,
                           },
                         ] as const
@@ -1063,7 +1174,7 @@ export default function App() {
                     <>
                       <button
                         className="icon-button"
-                        aria-label="Переименовать плейлист"
+                        aria-label={tr("Переименовать плейлист")}
                         onClick={() =>
                           open({ type: "rename", playlist: playlist! })
                         }
@@ -1072,7 +1183,7 @@ export default function App() {
                       </button>
                       <button
                         className="icon-button"
-                        aria-label="Скачать плейлист"
+                        aria-label={tr("Скачать плейлист")}
                         disabled={!!importing}
                         onClick={() =>
                           task(async () => {
@@ -1080,11 +1191,14 @@ export default function App() {
                             try {
                               for (const t of list) {
                                 setImporting(
-                                  `Офлайн: ${++done} из ${list.length}`,
+                                  tr("Офлайн: {0} из {1}", {
+                                    "0": ++done,
+                                    "1": list.length,
+                                  }),
                                 );
                                 await downloadTrack(t);
                               }
-                              notify("Плейлист доступен офлайн");
+                              notify(tr("Плейлист доступен офлайн"));
                             } finally {
                               setImporting("");
                             }
@@ -1095,7 +1209,7 @@ export default function App() {
                       </button>
                       <button
                         className="icon-button"
-                        aria-label="Удалить плейлист"
+                        aria-label={tr("Удалить плейлист")}
                         onClick={() =>
                           open({ type: "deletePlaylist", playlist: playlist! })
                         }
@@ -1107,13 +1221,13 @@ export default function App() {
                 </div>
                 {!playlist && (
                   <select
-                    aria-label="Сортировка треков"
+                    aria-label={tr("Сортировка треков")}
                     value={sort}
                     onChange={(e) => setSort(e.target.value)}
                   >
-                    <option value="recent">Недавно добавленные</option>
-                    <option value="title">По названию</option>
-                    <option value="artist">По исполнителю</option>
+                    <option value="recent">{tr("Недавно добавленные")}</option>
+                    <option value="title">{tr("По названию")}</option>
+                    <option value="artist">{tr("По исполнителю")}</option>
                   </select>
                 )}
               </div>
@@ -1121,14 +1235,14 @@ export default function App() {
                 <>
                   <div className="section-heading">
                     <span className="subtle">
-                      Коллекции под твоё настроение
+                      {tr("Коллекции под твоё настроение")}
                     </span>
                     <button
                       className="secondary-button"
                       onClick={() => open({ type: "create" })}
                     >
                       <Plus size={15} />
-                      Создать плейлист
+                      {tr("Создать плейлист")}
                     </button>
                   </div>
                   <div className="album-grid">
@@ -1153,8 +1267,13 @@ export default function App() {
                     ))}
                   </div>
                   {!playlists.length && (
-                    <Empty icon={<ListMusic />} title="Для каждого настроения">
-                      Создай первый плейлист и добавь в него любимые треки.
+                    <Empty
+                      icon={<ListMusic />}
+                      title={tr("Для каждого настроения")}
+                    >
+                      {tr(
+                        "Создай первый плейлист и добавь в него любимые треки.",
+                      )}
                     </Empty>
                   )}
                 </>
@@ -1163,14 +1282,14 @@ export default function App() {
                   icon={view === "favorites" ? <Heart /> : <Music2 />}
                   title={
                     query
-                      ? "Ничего не нашлось"
+                      ? tr("Ничего не нашлось")
                       : view === "favorites"
-                        ? "Сохрани то, что откликается"
+                        ? tr("Сохрани то, что откликается")
                         : view === "offline"
-                          ? "Музыка с собой"
+                          ? tr("Музыка с собой")
                           : playlist
-                            ? "У этого плейлиста всё впереди"
-                            : "Здесь будет твоя музыка"
+                            ? tr("У этого плейлиста всё впереди")
+                            : tr("Здесь будет твоя музыка")
                   }
                   action={
                     view === "library" ? (
@@ -1180,34 +1299,40 @@ export default function App() {
                         className="secondary-button"
                         onClick={() => nav("library")}
                       >
-                        Открыть медиатеку
+                        {tr("Открыть медиатеку")}
                       </button>
                     )
                   }
                 >
                   {query
-                    ? "Попробуй другой запрос."
+                    ? tr("Попробуй другой запрос.")
                     : view === "favorites"
-                      ? "Нажми сердечко рядом с треком. Он появится здесь."
+                      ? tr("Нажми сердечко рядом с треком. Он появится здесь.")
                       : view === "offline"
-                        ? "Импортируй файлы или выбери «Сохранить офлайн» в меню трека."
+                        ? tr(
+                            "Импортируй файлы или выбери \u00ABСохранить офлайн\u00BB в меню трека.",
+                          )
                         : playlist
-                          ? "Добавь треки через меню рядом с их названием."
-                          : "Добавь свои файлы или найди музыку в подключённых источниках."}
+                          ? tr("Добавь треки через меню рядом с их названием.")
+                          : tr(
+                              "Добавь свои файлы или найди музыку в подключённых источниках.",
+                            )}
                 </Empty>
               ) : view === "library" && tab !== "tracks" && !group ? (
                 <div className="album-grid">
                   {[
                     ...new Set(
                       list.map((t) =>
-                        tab === "albums" ? t.album || "Без альбома" : t.artist,
+                        tab === "albums"
+                          ? t.album || tr("Без альбома")
+                          : t.artist,
                       ),
                     ),
                   ].map((value) => {
                     const items = list.filter(
                       (t) =>
                         (tab === "albums"
-                          ? t.album || "Без альбома"
+                          ? t.album || tr("Без альбома")
                           : t.artist) === value,
                     );
                     return (
@@ -1217,7 +1342,7 @@ export default function App() {
                         onClick={() =>
                           setGroup({
                             kind: tab === "albums" ? "album" : "artist",
-                            value: value === "Без альбома" ? "" : value,
+                            value: value === tr("Без альбома") ? "" : value,
                           })
                         }
                       >
@@ -1275,13 +1400,13 @@ export default function App() {
           {view === "settings" && <Settings />}
         </main>
       </div>
-      <nav className="mobile-nav" aria-label="Навигация телефона">
+      <nav className="mobile-nav" aria-label={tr("Навигация телефона")}>
         {(
           [
-            { id: "home", label: "Главная", icon: House },
-            { id: "search", label: "Поиск", icon: Search },
-            { id: "library", label: "Моя музыка", icon: Library },
-            { id: "settings", label: "Настройки", icon: SettingsIcon },
+            { id: "home", label: tr("Главная"), icon: House },
+            { id: "search", label: tr("Поиск"), icon: Search },
+            { id: "library", label: tr("Моя музыка"), icon: Library },
+            { id: "settings", label: tr("Настройки"), icon: SettingsIcon },
           ] as const
         ).map((n) => (
           <button
@@ -1301,7 +1426,7 @@ export default function App() {
         type="file"
         multiple
         accept="audio/*,.flac,.m4a,.ogg,.opus,.wav"
-        aria-label="Импорт аудиофайлов"
+        aria-label={tr("Импорт аудиофайлов")}
         onChange={(e) => {
           doImport([...(e.target.files || [])]);
           e.target.value = "";
@@ -1319,10 +1444,10 @@ export default function App() {
           role={toast.kind === "error" ? "alert" : "status"}
         >
           {toast.kind === "error" ? <X size={18} /> : <Check size={18} />}
-          <span>{toast.message}</span>
+          <span>{localizeError(toast.message)}</span>
           <button
             className="icon-button"
-            aria-label="Закрыть уведомление"
+            aria-label={tr("Закрыть уведомление")}
             onClick={() => useUI.setState({ message: null })}
           >
             <X size={15} />
@@ -1332,19 +1457,21 @@ export default function App() {
       {dragging && (
         <div className="drop-overlay">
           <Upload size={48} />
-          <h2>Отпусти музыку здесь</h2>
-          <p>Добавим её в твою медиатеку.</p>
+          <h2>{tr("Отпусти музыку здесь")}</h2>
+          <p>{tr("Добавим её в твою медиатеку.")}</p>
         </div>
       )}
       {dialog?.type === "eq" && (
-        <Modal title="Твой звук" onClose={() => setDialog(null)} wide>
+        <Modal title={tr("Твой звук")} onClose={() => setDialog(null)} wide>
           <Equalizer />
         </Modal>
       )}
       {(dialog?.type === "create" || dialog?.type === "rename") && (
         <Modal
           title={
-            dialog.type === "create" ? "Новый плейлист" : "Название плейлиста"
+            dialog.type === "create"
+              ? tr("Новый плейлист")
+              : tr("Название плейлиста")
           }
           onClose={() => setDialog(null)}
         >
@@ -1367,7 +1494,7 @@ export default function App() {
                   nav(`playlist:${p.id}`);
                 }
                 setDialog(null);
-                notify("Плейлист сохранён");
+                notify(tr("Плейлист сохранён"));
               });
             }}
           >
@@ -1375,11 +1502,11 @@ export default function App() {
               <ListMusic size={44} />
             </div>
             <label className="field">
-              Название
+              {tr("Название")}
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Например, дорога домой"
+                placeholder={tr("Например, дорога домой")}
                 maxLength={100}
                 required
                 autoFocus
@@ -1390,7 +1517,9 @@ export default function App() {
               disabled={!name.trim()}
               type="submit"
             >
-              {dialog.type === "create" ? "Создать плейлист" : "Сохранить"}
+              {dialog.type === "create"
+                ? tr("Создать плейлист")
+                : tr("Сохранить")}
             </button>
           </form>
         </Modal>
@@ -1406,7 +1535,7 @@ export default function App() {
       )}
       {dialog?.type === "link" && (
         <Modal
-          title="Добавить музыку"
+          title={tr("Добавить музыку")}
           onClose={() => {
             if (!linkBusy) setDialog(null);
           }}
@@ -1422,7 +1551,7 @@ export default function App() {
                 <FolderOpen />
               </span>
               <span>
-                <strong>Файлы с устройства</strong>
+                <strong>{tr("Файлы с устройства")}</strong>
                 <small>MP3, FLAC, M4A, OGG, WAV</small>
               </span>
               <ArrowUpRight size={18} />
@@ -1433,23 +1562,25 @@ export default function App() {
             onClick={() => open({ type: "importPlaylist" })}
           >
             <ListMusic size={18} />
-            Импортировать плейлист
+            {tr("Импортировать плейлист")}
           </button>
-          <div className="divider-label">ИЛИ ОТДЕЛЬНЫЙ ТРЕК</div>
+          <div className="divider-label">{tr("ИЛИ ОТДЕЛЬНЫЙ ТРЕК")}</div>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               task(async () => {
                 if (!normalizeProviderUrl(link))
                   throw new Error(
-                    "Вставь HTTPS-ссылку на отдельный трек YouTube или SoundCloud",
+                    tr(
+                      "Вставь HTTPS-ссылку на отдельный трек YouTube или SoundCloud",
+                    ),
                   );
                 setLinkBusy(true);
                 try {
                   const t = await resolveLink(link.trim());
                   await saveTrack(t);
                   setDialog(null);
-                  notify("Трек добавлен в медиатеку");
+                  notify(tr("Трек добавлен в медиатеку"));
                 } finally {
                   setLinkBusy(false);
                 }
@@ -1457,7 +1588,7 @@ export default function App() {
             }}
           >
             <label className="field">
-              YouTube или SoundCloud
+              {tr("YouTube или SoundCloud")}
               <input
                 placeholder="https://www.youtube.com/watch?v=…"
                 type="url"
@@ -1468,8 +1599,9 @@ export default function App() {
               />
             </label>
             <p className="subtle">
-              Трек будет играть в собственном плеере Поля. В приложении для
-              Android и компьютера ничего подключать не нужно.
+              {tr(
+                "Трек будет играть в собственном плеере Поля. В приложении для Android и компьютера ничего подключать не нужно.",
+              )}
             </p>
             <button
               className="primary-button full-width"
@@ -1477,11 +1609,11 @@ export default function App() {
               type="submit"
             >
               {linkBusy ? (
-                <Spinner label="Получаем трек…" />
+                <Spinner label={tr("Получаем трек\u2026")} />
               ) : (
                 <>
                   <LinkIcon size={17} />
-                  Добавить трек
+                  {tr("Добавить трек")}
                 </>
               )}
             </button>
@@ -1494,14 +1626,18 @@ export default function App() {
                   nav("settings");
                 }}
               >
-                Подключить сервер <ArrowRight size={14} />
+                {tr("Подключить сервер ")}
+                <ArrowRight size={14} />
               </button>
             )}
           </form>
         </Modal>
       )}
       {dialog?.type === "playlist" && (
-        <Modal title="Добавить в плейлист" onClose={() => setDialog(null)}>
+        <Modal
+          title={tr("Добавить в плейлист")}
+          onClose={() => setDialog(null)}
+        >
           <div className="action-list">
             {playlists.map((p) => (
               <button
@@ -1513,7 +1649,7 @@ export default function App() {
                       trackIds: [...new Set([...p.trackIds, dialog.track.id])],
                       updatedAt: Date.now(),
                     });
-                    notify(`Добавлено в «${p.name}»`);
+                    notify(tr("Добавлено в \u00AB{0}\u00BB", { "0": p.name }));
                     setDialog(null);
                   })
                 }
@@ -1527,13 +1663,13 @@ export default function App() {
               onClick={() => open({ type: "create", track: dialog.track })}
             >
               <Plus />
-              Создать новый плейлист
+              {tr("Создать новый плейлист")}
             </button>
           </div>
         </Modal>
       )}
       {dialog?.type === "edit" && (
-        <Modal title="Информация о треке" onClose={() => setDialog(null)}>
+        <Modal title={tr("Информация о треке")} onClose={() => setDialog(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1545,16 +1681,16 @@ export default function App() {
                   updatedAt: Date.now(),
                 });
                 setDialog(null);
-                notify("Изменения сохранены");
+                notify(tr("Изменения сохранены"));
               });
             }}
           >
             {(
               [
-                { id: "title", label: "Название" },
-                { id: "artist", label: "Исполнитель" },
-                { id: "album", label: "Альбом" },
-                { id: "genre", label: "Жанр" },
+                { id: "title", label: tr("Название") },
+                { id: "artist", label: tr("Исполнитель") },
+                { id: "album", label: tr("Альбом") },
+                { id: "genre", label: tr("Жанр") },
               ] as const
             ).map((f) => (
               <label key={f.id} className="field">
@@ -1572,24 +1708,25 @@ export default function App() {
               type="submit"
               disabled={!edit.title.trim()}
             >
-              Сохранить
+              {tr("Сохранить")}
             </button>
           </form>
         </Modal>
       )}
       {dialog?.type === "delete" && (
-        <Modal title="Удалить трек?" onClose={() => setDialog(null)}>
+        <Modal title={tr("Удалить трек?")} onClose={() => setDialog(null)}>
           <p className="dialog-description">
-            «{dialog.track.title}» исчезнет из библиотеки и плейлистов. Его
-            локальная копия будет удалена. Оригинальный файл на устройстве
-            останется.
+            «{dialog.track.title}
+            {tr(
+              "\u00BB исчезнет из библиотеки и плейлистов. Его локальная копия будет удалена. Оригинальный файл на устройстве останется.",
+            )}
           </p>
           <div className="button-row">
             <button
               className="secondary-button"
               onClick={() => setDialog(null)}
             >
-              Оставить
+              {tr("Оставить")}
             </button>
             <button
               className="danger-button"
@@ -1598,26 +1735,27 @@ export default function App() {
                   await removeTrackFromQueue(dialog.track.id);
                   await deleteTrack(dialog.track.id);
                   setDialog(null);
-                  notify("Трек удалён");
+                  notify(tr("Трек удалён"));
                 })
               }
             >
-              Удалить
+              {tr("Удалить")}
             </button>
           </div>
         </Modal>
       )}
       {dialog?.type === "deletePlaylist" && (
-        <Modal title="Удалить плейлист?" onClose={() => setDialog(null)}>
+        <Modal title={tr("Удалить плейлист?")} onClose={() => setDialog(null)}>
           <p className="dialog-description">
-            «{dialog.playlist.name}» будет удалён. Треки останутся в медиатеке.
+            «{dialog.playlist.name}
+            {tr("\u00BB будет удалён. Треки останутся в медиатеке.")}
           </p>
           <div className="button-row">
             <button
               className="secondary-button"
               onClick={() => setDialog(null)}
             >
-              Оставить
+              {tr("Оставить")}
             </button>
             <button
               className="danger-button"
@@ -1632,7 +1770,7 @@ export default function App() {
                 })
               }
             >
-              Удалить
+              {tr("Удалить")}
             </button>
           </div>
         </Modal>

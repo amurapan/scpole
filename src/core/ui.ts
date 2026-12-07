@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { create } from "zustand";
 interface UI {
   message: string | null;
@@ -24,7 +25,9 @@ export function report(error: unknown) {
   useUI
     .getState()
     .notify(
-      error instanceof Error ? error.message : "Не удалось выполнить действие",
+      error instanceof Error
+        ? error.message
+        : tr("Не удалось выполнить действие"),
       "error",
     );
 }

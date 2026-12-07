@@ -38,11 +38,29 @@ try {
   if (!browser) throw Error("Android WebView debugger did not start");
   const page = browser.contexts()[0].pages()[0];
   page.setDefaultTimeout(120000);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "pole-settings",
+      JSON.stringify({
+        state: { language: "ru", autoSync: false },
+        version: 1,
+      }),
+    ),
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page
     .getByRole("heading", { name: "На твоей волне.", exact: true })
     .waitFor({ timeout: 60000 });
-  console.log("Android UI ready");
-  await page.evaluate(() => localStorage.removeItem("pole-settings"));
+  console.log("Android UI ready (Russian, no server configured)");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "pole-settings",
+      JSON.stringify({
+        state: { language: "ru", autoSync: false },
+        version: 1,
+      }),
+    ),
+  );
   await page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -76,12 +94,15 @@ try {
   await expect(
     page.getByRole("button", { name: "Подключить сервер", exact: true }),
   ).toHaveCount(0);
+  const searchStarted = Date.now();
   await page.getByLabel("Поиск музыки").fill("yt-dlp test video");
   await page.getByLabel("Поиск музыки").press("Enter");
   await expect(page.locator(".results-meta")).toContainText("Найдено", {
     timeout: 240000,
   });
-  console.log("PASS: fresh Android searches YouTube without server settings");
+  console.log(
+    `PASS: fresh Android searches YouTube without server settings in ${((Date.now() - searchStarted) / 1000).toFixed(1)}s`,
+  );
   // Resolve a short upstream test video, then play through the real MediaSession.
   const info = await page.evaluate(async () =>
     JSON.parse(

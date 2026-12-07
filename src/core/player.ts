@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import Hls from "hls.js";
 import { addListening, type ListeningDay } from "./recap";
 import { androidCatalog, nativeQueueUrl } from "./catalog";
@@ -8,7 +9,7 @@ import {
   type PluginListenerHandle,
 } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
-import { db, recordPlay, saveTrack, persistMedia } from "./db";
+import { db, recordPlay, persistMedia } from "./db";
 import { type Track, shuffled, trackSchema } from "./model";
 import { streamUrl, api, warmTrack } from "./api";
 import { useSettings, EQ_FREQUENCIES } from "./settings";
@@ -31,7 +32,9 @@ interface NativeState {
   error?: string;
 }
 interface NativeAudioPlugin {
-  getListening(): Promise<{ records: ListeningDay[] }>;
+  getListening(): Promise<{
+    records: ListeningDay[];
+  }>;
   setQueue(o: {
     tracks: NativeSong[];
     index: number;
@@ -112,7 +115,7 @@ export function currentTrack() {
   return state().queue[state().index];
 }
 function errorMessage(e: unknown) {
-  return e instanceof Error ? e.message : "Не удалось воспроизвести трек";
+  return e instanceof Error ? e.message : tr("Не удалось воспроизвести трек");
 }
 function persistQueue() {
   const s = state();
@@ -141,7 +144,9 @@ function mediaSession(track: Track) {
 async function resolveAudio(track: Track): Promise<string> {
   if (track.source === "spotify")
     throw Error(
-      "Запись ещё не найдена на YouTube/SoundCloud. Открой оригинал Spotify из меню трека.",
+      tr(
+        "Запись ещё не найдена на YouTube/SoundCloud. Открой оригинал Spotify из меню трека.",
+      ),
     );
   const media = await db.media.get(track.id);
   if (media) {
@@ -212,8 +217,10 @@ async function load(index: number, startAt = 0) {
       }
       if (remote.length) {
         try {
-          if (!navigator.onLine) throw new Error("Нет сети");
-          const result = await api<{ paths: Record<string, string> }>(
+          if (!navigator.onLine) throw new Error(tr("Нет сети"));
+          const result = await api<{
+            paths: Record<string, string>;
+          }>(
             "/tickets",
             { method: "POST", body: JSON.stringify({ tracks: remote }) },
             5000,
@@ -230,7 +237,7 @@ async function load(index: number, startAt = 0) {
             index: nativeIndex,
           });
           notify(
-            "Часть треков недоступна. В очереди осталась доступная музыка.",
+            tr("Часть треков недоступна. В очереди осталась доступная музыка."),
           );
         }
       }
@@ -253,7 +260,7 @@ async function load(index: number, startAt = 0) {
             patch({
               busy: false,
               playing: false,
-              error: "Поток прерван. Запусти трек ещё раз.",
+              error: tr("Поток прерван. Запусти трек ещё раз."),
             });
           }
         });
@@ -306,7 +313,8 @@ async function acceptNativeState(s: NativeState) {
     duration: s.duration,
     playing: s.playing,
     busy: !!s.buffering,
-    ...(s.error ? { error: s.error, busy: false } : {}),
+    error: s.error || null,
+    ...(s.error ? { busy: false } : {}),
   });
   const track = currentTrack();
   const upcoming = state().queue[s.index + 1];
@@ -350,8 +358,9 @@ export async function playQueue(tracks: Track[], index = 0) {
   if (!tracks.length) return;
   if (tracks.every((t) => t.source === "spotify")) {
     patch({
-      error:
+      error: tr(
         "Для этих записей пока есть только ссылки Spotify. Найди доступные версии при импорте.",
+      ),
     });
     return;
   }
@@ -370,7 +379,6 @@ export async function playQueue(tracks: Track[], index = 0) {
     index = 0;
   }
   patch({ queue });
-  for (const track of queue) await saveTrack(track);
   await load(index);
 }
 export async function togglePlay() {
@@ -469,8 +477,7 @@ export async function jumpTo(index: number) {
 }
 export async function addToQueue(track: Track, nextUp = false) {
   if (track.source === "spotify")
-    throw Error("Для этого трека ещё не найдена доступная запись");
-  await saveTrack(track);
+    throw Error(tr("Для этого трека ещё не найдена доступная запись"));
   const queue = [...state().queue];
   if (nextUp) queue.splice(state().index + 1, 0, track);
   else queue.push(track);
@@ -627,8 +634,9 @@ if (audio) {
   audio.addEventListener("error", () => {
     if (audio.src)
       patch({
-        error:
+        error: tr(
           "Не удалось прочитать аудио. Проверь соединение или формат файла и попробуй ещё раз.",
+        ),
         playing: false,
         busy: false,
       });
@@ -651,7 +659,6 @@ if ("mediaSession" in navigator && !isNative) {
 }
 setInterval(persistQueue, 10000);
 window.addEventListener("pagehide", persistQueue);
-
 export async function importNativeListening() {
   if (!androidCatalog()) return;
   const { records } = await NativeAudio.getListening();

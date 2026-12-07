@@ -1,3 +1,4 @@
+import { tr } from "../core/i18n";
 import { useState } from "react";
 import {
   Play,
@@ -30,7 +31,7 @@ export function TrackList({
   onAction,
   onRemove,
   onMove,
-  emptyText = "Здесь пока нет треков",
+  emptyText = tr("Здесь пока нет треков"),
 }: {
   tracks: Track[];
   onAction: TrackAction;
@@ -50,11 +51,11 @@ export function TrackList({
   if (!tracks.length) return <p className="list-empty">{emptyText}</p>;
   return (
     <>
-      <div className="track-table" role="list" aria-label="Треки">
+      <div className="track-table" role="list" aria-label={tr("Треки")}>
         <div className="track-header">
           <span>#</span>
-          <span>Название</span>
-          <span className="album-cell">Альбом / источник</span>
+          <span>{tr("Название")}</span>
+          <span className="album-cell">{tr("Альбом / источник")}</span>
           <span />
           <span>
             <Clock3 size={14} />
@@ -74,7 +75,7 @@ export function TrackList({
             >
               <button
                 className="track-number"
-                aria-label={`Воспроизвести ${track.title}`}
+                aria-label={tr("Воспроизвести {0}", { "0": track.title })}
                 disabled={track.source === "spotify"}
                 onClick={() => task(() => playQueue(tracks, i))}
               >
@@ -103,7 +104,8 @@ export function TrackList({
                   <small>
                     {downloaded.has(track.id) && <Download size={11} />}{" "}
                     {track.artist}
-                    {track.source === "spotify" && " · Нет найденной записи"}
+                    {track.source === "spotify" &&
+                      tr(" \u00B7 Нет найденной записи")}
                   </small>
                 </span>
               </button>
@@ -112,7 +114,7 @@ export function TrackList({
               </span>
               <button
                 className={`icon-button favorite ${favorites.has(track.id) ? "selected" : ""}`}
-                aria-label={`${favorites.has(track.id) ? "Убрать из любимых" : "Добавить в любимые"}: ${track.title}`}
+                aria-label={`${favorites.has(track.id) ? tr("Убрать из любимых") : tr("Добавить в любимые")}: ${track.title}`}
                 onClick={() =>
                   task(async () => {
                     const t = await db.tracks.get(track.id);
@@ -130,7 +132,7 @@ export function TrackList({
               </span>
               <button
                 className="icon-button"
-                aria-label={`Действия: ${track.title}`}
+                aria-label={tr("Действия: {0}", { "0": track.title })}
                 onClick={() => setMenu(track)}
               >
                 <MoreHorizontal size={20} />
@@ -154,22 +156,22 @@ export function TrackList({
               onClick={() => {
                 task(() => addToQueue(menu, true));
                 setMenu(null);
-                notify("Будет играть следующим");
+                notify(tr("Будет играть следующим"));
               }}
             >
               <ListPlus />
-              Играть следующим
+              {tr("Играть следующим")}
             </button>
             <button
               disabled={menu.source === "spotify"}
               onClick={() => {
                 task(() => addToQueue(menu));
                 setMenu(null);
-                notify("Добавлено в очередь");
+                notify(tr("Добавлено в очередь"));
               }}
             >
               <Plus />
-              Добавить в очередь
+              {tr("Добавить в очередь")}
             </button>
             <button
               onClick={() => {
@@ -178,7 +180,7 @@ export function TrackList({
               }}
             >
               <ListPlus />
-              Добавить в плейлист
+              {tr("Добавить в плейлист")}
             </button>
             <button
               disabled={
@@ -191,7 +193,7 @@ export function TrackList({
                 task(async () => {
                   try {
                     await downloadTrack(menu);
-                    notify("Доступно без интернета");
+                    notify(tr("Доступно без интернета"));
                     setMenu(null);
                   } finally {
                     setSaving(null);
@@ -201,10 +203,10 @@ export function TrackList({
             >
               {downloaded.has(menu.id) ? <Check /> : <Download />}
               {saving === menu.id
-                ? "Сохраняем…"
+                ? tr("Сохраняем\u2026")
                 : downloaded.has(menu.id)
-                  ? "Уже доступно офлайн"
-                  : "Сохранить офлайн"}
+                  ? tr("Уже доступно офлайн")
+                  : tr("Сохранить офлайн")}
             </button>
             <button
               onClick={() => {
@@ -213,18 +215,18 @@ export function TrackList({
               }}
             >
               <Pencil />
-              Редактировать информацию
+              {tr("Редактировать информацию")}
             </button>
             {menu.originalUrl && (
               <a href={menu.originalUrl} target="_blank" rel="noreferrer">
                 <ExternalLink />
-                Оригинал в Spotify
+                {tr("Оригинал в Spotify")}
               </a>
             )}
             {menu.sourceUrl && (
               <a href={menu.sourceUrl} target="_blank" rel="noreferrer">
                 <ExternalLink />
-                Открыть оригинал
+                {tr("Открыть оригинал")}
               </a>
             )}
             {onMove && (
@@ -240,7 +242,7 @@ export function TrackList({
                   }}
                 >
                   <ArrowUp />
-                  Выше в плейлисте
+                  {tr("Выше в плейлисте")}
                 </button>
                 <button
                   disabled={
@@ -256,7 +258,7 @@ export function TrackList({
                   }}
                 >
                   <ArrowDown />
-                  Ниже в плейлисте
+                  {tr("Ниже в плейлисте")}
                 </button>
               </>
             )}
@@ -268,7 +270,7 @@ export function TrackList({
                 }}
               >
                 <Trash2 />
-                Убрать из плейлиста
+                {tr("Убрать из плейлиста")}
               </button>
             )}
             <button
@@ -279,7 +281,7 @@ export function TrackList({
               }}
             >
               <Trash2 />
-              Удалить из библиотеки
+              {tr("Удалить из библиотеки")}
             </button>
           </div>
         </Modal>

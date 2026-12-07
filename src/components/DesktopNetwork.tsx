@@ -1,13 +1,19 @@
+import { tr } from "../core/i18n";
 import { useEffect, useState } from "react";
 import { Copy, Wifi } from "lucide-react";
 import { task, notify } from "../core/ui";
-type NetworkStatus = { enabled: boolean; urls: string[] };
+type NetworkStatus = {
+  enabled: boolean;
+  urls: string[];
+};
 export function DesktopNetwork() {
   const desktop = (
     window as unknown as {
       poleDesktop?: {
         network: (enabled?: boolean) => Promise<NetworkStatus>;
-        bootstrap: () => Promise<{ token: string }>;
+        bootstrap: () => Promise<{
+          token: string;
+        }>;
       };
     }
   ).poleDesktop;
@@ -25,8 +31,10 @@ export function DesktopNetwork() {
       <div className="card-heading">
         <Wifi />
         <div>
-          <h2>Телефон по Wi-Fi</h2>
-          <p>Android подключается к этому компьютеру без отдельного VPS.</p>
+          <h2>{tr("Телефон по Wi-Fi")}</h2>
+          <p>
+            {tr("Android подключается к этому компьютеру без отдельного VPS.")}
+          </p>
         </div>
       </div>
       <label className="check-label">
@@ -46,12 +54,12 @@ export function DesktopNetwork() {
             });
           }}
         />
-        Разрешить подключение телефона
+        {tr("Разрешить подключение телефона")}
       </label>
       <p className="subtle">
-        Оба устройства должны быть в одной доверенной сети, компьютер и Поле —
-        включены. Локальное соединение HTTP не шифруется; для доступа через
-        интернет используй HTTPS.
+        {tr(
+          "Оба устройства должны быть в одной доверенной сети, компьютер и Поле \u2014 включены. Локальное соединение HTTP не шифруется; для доступа через интернет используй HTTPS.",
+        )}
       </p>
       {status.enabled && (
         <>
@@ -64,8 +72,9 @@ export function DesktopNetwork() {
           </ol>
           {!status.urls.length && (
             <p>
-              Локальный IPv4-адрес не найден. Подключи компьютер к Wi-Fi и
-              включи доступ снова.
+              {tr(
+                "Локальный IPv4-адрес не найден. Подключи компьютер к Wi-Fi и включи доступ снова.",
+              )}
             </p>
           )}
           <button
@@ -74,17 +83,17 @@ export function DesktopNetwork() {
               task(async () => {
                 const { token } = await desktop.bootstrap();
                 await navigator.clipboard.writeText(token);
-                notify("Ключ подключения скопирован");
+                notify(tr("Ключ подключения скопирован"));
               })
             }
           >
             <Copy size={16} />
-            Скопировать ключ для телефона
+            {tr("Скопировать ключ для телефона")}
           </button>
           <p className="subtle">
-            В настройках Android введи один из адресов выше и этот ключ. Если
-            соединение не проходит, разреши входящий TCP 47833 в брандмауэре для
-            домашней сети.
+            {tr(
+              "В настройках Android введи один из адресов выше и этот ключ. Если соединение не проходит, разреши входящий TCP 47833 в брандмауэре для домашней сети.",
+            )}
           </p>
         </>
       )}

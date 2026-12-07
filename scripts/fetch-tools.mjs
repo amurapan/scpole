@@ -25,8 +25,12 @@ function run(command, args) {
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error(`${command} failed (${r.status})`);
 }
-async function fetchFile(url, path) {
-  if (!url.endsWith("SHA2-256SUMS") && !url.endsWith("checksums.sha256")) {
+async function fetchFile(url, path, force = false) {
+  if (
+    !force &&
+    !url.endsWith("SHA2-256SUMS") &&
+    !url.endsWith("checksums.sha256")
+  ) {
     try {
       if ((await readFile(path)).length > 10000) return;
     } catch {}
@@ -52,14 +56,26 @@ async function verify(file, name, checksums) {
   if (expected !== actual) throw new Error(`Checksum mismatch: ${name}`);
 }
 const ytName = platform === "win" ? "yt-dlp.exe" : "yt-dlp_linux";
-const ytBase = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
+const pin = JSON.parse(
+  await readFile(new URL("./extractor-version.json", import.meta.url), "utf8"),
+);
+const ytBase = `https://github.com/yt-dlp/yt-dlp/releases/download/${pin.version}/`;
 await fetchFile(ytBase + "SHA2-256SUMS", join(dir, "yt-checksums.txt"));
 await fetchFile(ytBase + ytName, join(dir, ytName));
-await verify(
-  join(dir, ytName),
-  ytName,
-  await readFile(join(dir, "yt-checksums.txt"), "utf8"),
-);
+try {
+  await verify(
+    join(dir, ytName),
+    ytName,
+    await readFile(join(dir, "yt-checksums.txt"), "utf8"),
+  );
+} catch {
+  await fetchFile(ytBase + ytName, join(dir, ytName), true);
+  await verify(
+    join(dir, ytName),
+    ytName,
+    await readFile(join(dir, "yt-checksums.txt"), "utf8"),
+  );
+}
 await copyFile(
   join(dir, ytName),
   join(target, platform === "win" ? "yt-dlp.exe" : "yt-dlp"),
@@ -73,11 +89,20 @@ const ffBase =
   "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/";
 await fetchFile(ffBase + "checksums.sha256", join(dir, "ff-checksums.txt"));
 await fetchFile(ffBase + ffName, join(dir, ffName));
-await verify(
-  join(dir, ffName),
-  ffName,
-  await readFile(join(dir, "ff-checksums.txt"), "utf8"),
-);
+try {
+  await verify(
+    join(dir, ffName),
+    ffName,
+    await readFile(join(dir, "ff-checksums.txt"), "utf8"),
+  );
+} catch {
+  await fetchFile(ffBase + ffName, join(dir, ffName), true);
+  await verify(
+    join(dir, ffName),
+    ffName,
+    await readFile(join(dir, "ff-checksums.txt"), "utf8"),
+  );
+}
 const unpack = join(dir, "ffmpeg");
 await mkdir(unpack, { recursive: true });
 if (platform === "win") await extract(join(dir, ffName), { dir: unpack });

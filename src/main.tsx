@@ -1,13 +1,21 @@
+import { tr } from "./core/i18n";
+import { setLanguage } from "./core/i18n";
+import { useSettings } from "./core/settings";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "@fontsource-variable/manrope";
 import "./styles.css";
 import "./material.css";
+import "./refinement.css";
 import { Capacitor } from "@capacitor/core";
 class ErrorBoundary extends Component<
-  { children: ReactNode },
-  { error: boolean }
+  {
+    children: ReactNode;
+  },
+  {
+    error: boolean;
+  }
 > {
   state = { error: false };
   static getDerivedStateFromError() {
@@ -19,20 +27,30 @@ class ErrorBoundary extends Component<
   render() {
     return this.state.error ? (
       <div className="fatal-error">
-        <h1>Не удалось открыть Поле</h1>
-        <p>Перезапусти приложение. Твоя библиотека остаётся на устройстве.</p>
-        <button onClick={() => location.reload()}>Попробовать снова</button>
+        <h1>{tr("Не удалось открыть Поле")}</h1>
+        <p>
+          {tr(
+            "Перезапусти приложение. Твоя библиотека остаётся на устройстве.",
+          )}
+        </p>
+        <button onClick={() => location.reload()}>
+          {tr("Попробовать снова")}
+        </button>
       </div>
     ) : (
       this.props.children
     );
   }
 }
-createRoot(document.getElementById("root")!).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>,
-);
+void setLanguage(useSettings.getState().language)
+  .catch(() => setLanguage("ru"))
+  .then(() =>
+    createRoot(document.getElementById("root")!).render(
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>,
+    ),
+  );
 if (
   "serviceWorker" in navigator &&
   import.meta.env.PROD &&

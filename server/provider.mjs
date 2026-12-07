@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, rename, rm, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { publicSearch } from "./catalog-search.mjs";
 export function canonicalUrl(input) {
   let u;
   try {
@@ -159,6 +160,13 @@ export function toTrack(info, source) {
   };
 }
 export async function search(q, source) {
+  try {
+    return (await publicSearch(q, source)).map((entry) =>
+      toTrack(entry, source),
+    );
+  } catch {
+    /* Public page changed or unavailable: use yt-dlp. */
+  }
   const prefix = source === "soundcloud" ? "scsearch12:" : "ytsearch12:";
   const text = await run(executable(), [
     ...baseArgs(),

@@ -8,6 +8,7 @@ export default defineConfig({
   expect: { timeout: 15000 },
   reporter: "list",
   use: {
+    locale: "ru-RU",
     baseURL: "http://127.0.0.1:5198",
     trace: { mode: "retain-on-failure", screenshots: false, snapshots: true },
     launchOptions: {

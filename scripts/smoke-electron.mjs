@@ -13,6 +13,7 @@ try {
         ? ["--no-sandbox"]
         : []),
       "--ozone-platform=x11",
+      "--lang=ru",
       "--disable-gpu",
     ],
     env: { ...process.env, POLE_USER_DATA: dir },
@@ -40,6 +41,7 @@ try {
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
+  await page.getByRole("tab", { name: "Устройства", exact: true }).click();
   await page
     .getByText("Настроить синхронизацию библиотеки", { exact: true })
     .click();
@@ -61,7 +63,7 @@ try {
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 120000 });
     await page
       .locator(".main-nav")
-      .getByRole("button", { name: "Медиатека", exact: true })
+      .getByRole("button", { name: "Моя музыка", exact: true })
       .click();
     await page
       .getByRole("button", {
@@ -83,6 +85,7 @@ try {
       .getByRole("button", { name: "Настройки", exact: true })
       .filter({ visible: true })
       .click();
+    await page.getByRole("tab", { name: "Устройства", exact: true }).click();
     await page
       .getByText("Настроить синхронизацию библиотеки", { exact: true })
       .click();

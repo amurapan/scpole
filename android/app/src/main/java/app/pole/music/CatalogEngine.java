@@ -25,6 +25,17 @@ final class CatalogEngine {
     private static boolean initialized;
     static synchronized void init(Context context) throws Exception {
         if (initialized) return;
+        // Library initialization only copies yt-dlp on first install. Replace it
+        // on app upgrades too, so existing installations receive extractor fixes.
+        var preferences = context.getSharedPreferences("pole-extractor", Context.MODE_PRIVATE);
+        if (!"2026.12.06".equals(preferences.getString("bundle", ""))) {
+            File folder = new File(context.getNoBackupFilesDir(), "youtubedl-android/yt-dlp");
+            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Не удалось обновить аудиодвижок");
+            File temp = new File(folder, "yt-dlp.new");
+            try (var input = context.getResources().openRawResource(R.raw.ytdlp); var output = new java.io.FileOutputStream(temp)) { byte[] buffer = new byte[16384]; int length; while ((length = input.read(buffer)) >= 0) output.write(buffer, 0, length); }
+            if (!temp.renameTo(new File(folder, "yt-dlp"))) throw new IOException("Не удалось обновить аудиодвижок");
+            preferences.edit().putString("bundle", "2026.12.06").apply();
+        }
         YoutubeDL.getInstance().init(context.getApplicationContext());
         initialized = true;
     }
@@ -55,9 +66,11 @@ final class CatalogEngine {
         request.addOption("--fragment-retries", "1");
         return request;
     }
+    static boolean isCancelled(String id) { return cancelled.contains(id); }
     static void cancel(String id) {
         if (id == null || !id.matches("[A-Za-z0-9-]{1,64}")) return;
         cancelled.add(id);
+        CatalogSearch.cancel(id);
         YoutubeDL.getInstance().destroyProcessById(id);
         timers.schedule(() -> cancelled.remove(id), 5, TimeUnit.MINUTES);
     }
@@ -90,16 +103,17 @@ final class CatalogEngine {
     static String search(Context context, String query, String source, String id) throws Exception {
         if (query == null || query.trim().length() < 2 || query.length() > 200) throw new IOException("Введи от 2 до 200 символов");
         if (!"youtube".equals(source) && !"soundcloud".equals(source)) throw new IOException("Неизвестный источник");
+        try { return CatalogSearch.search(query.trim(), source, id); } catch (Exception ignored) { }
+        if (cancelled.contains(id)) throw new IOException("Поиск отменён");
         YoutubeDLRequest request = request(("soundcloud".equals(source) ? "scsearch12:" : "ytsearch12:") + query.trim());
         request.addOption("--flat-playlist");
         request.addOption("--dump-single-json");
         return execute(context, request, id, 90);
     }
     static String resolve(Context context, String url, String id) throws Exception {
-        YoutubeDLRequest request = request(canonical(url));
-        request.addOption("--skip-download");
-        request.addOption("--dump-single-json");
-        return execute(context, request, id, 90);
+        // Link import and playback share extraction. Previously a user waited
+        // for the same provider round trips twice before hearing the track.
+        return stream(context, url, id).metadata;
     }
     static String playlist(Context context, String input, int offset, String id) throws Exception {
         Uri uri = Uri.parse(input == null ? "" : input);
@@ -128,14 +142,18 @@ final class CatalogEngine {
         return new org.json.JSONObject().put("source",source).put("url",url).put("title",data.optString("title","Импортированный плейлист")).put("entries",data.optJSONArray("entries")).put("total",data.optInt("playlist_count",0)).toString();
     }
     static final class StreamInfo {
-        final String url, mime;
+        final String url, mime, metadata;
         final java.util.Map<String, String> headers;
         final long expires = System.currentTimeMillis() + 120000;
-        StreamInfo(String url, String mime, java.util.Map<String, String> headers) { this.url = url; this.mime = mime; this.headers = headers; }
+        StreamInfo(String url, String mime, java.util.Map<String, String> headers) { this(url, mime, headers, null); }
+        StreamInfo(String url, String mime, java.util.Map<String, String> headers, String metadata) { this.url = url; this.mime = mime; this.headers = headers; this.metadata = metadata; }
     }
     private static final ConcurrentHashMap<String, StreamInfo> streams = new ConcurrentHashMap<>();
     static void invalidateStream(String input) { try { streams.remove(canonical(input)); } catch (Exception ignored) { } }
     static StreamInfo stream(Context context, String input) throws Exception {
+        return stream(context, input, UUID.randomUUID().toString());
+    }
+    private static StreamInfo stream(Context context, String input, String id) throws Exception {
         String url = canonical(input);
         synchronized (locks.computeIfAbsent("stream:" + url, ignored -> new Object())) {
             StreamInfo cached = streams.get(url);
@@ -144,7 +162,8 @@ final class CatalogEngine {
             request.addOption("--skip-download");
             request.addOption("-f", "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best");
             request.addOption("--dump-single-json");
-            org.json.JSONObject info = new org.json.JSONObject(execute(context, request, UUID.randomUUID().toString(), 90));
+            String metadata = execute(context, request, id, 90);
+            org.json.JSONObject info = new org.json.JSONObject(metadata);
             String audio = info.optString("url");
             if (!audio.startsWith("https://")) throw new IOException("Источник не предоставил защищённый аудиопоток");
             java.util.Map<String, String> headers = new java.util.HashMap<>();
@@ -152,7 +171,7 @@ final class CatalogEngine {
             if (raw != null) { var keys = raw.keys(); while (keys.hasNext()) { String key = keys.next(); String value = raw.optString(key); if (!value.contains("\r") && !value.contains("\n")) headers.put(key, value); } }
             String mime = info.optString("protocol").contains("m3u8") ? "application/x-mpegURL" :
                 "webm".equals(info.optString("ext")) ? "audio/webm" : "m4a".equals(info.optString("ext")) ? "audio/mp4" : "audio/mpeg";
-            StreamInfo value = new StreamInfo(audio, mime, headers);
+            StreamInfo value = new StreamInfo(audio, mime, headers, metadata);
             if (streams.size() > 100) streams.clear();
             streams.put(url, value); return value;
         }

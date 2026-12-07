@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { api, searchRemote } from "./api";
 import {
   androidCatalog,
@@ -18,7 +19,7 @@ export interface PlaylistPreview {
 export function normalizePlaylistUrl(input: string) {
   const u = new URL(input.trim());
   if (u.protocol !== "https:" || u.username || u.password)
-    throw Error("Нужна HTTPS-ссылка на плейлист");
+    throw Error(tr("Нужна HTTPS-ссылка на плейлист"));
   if (
     [
       "youtube.com",
@@ -39,7 +40,7 @@ export function normalizePlaylistUrl(input: string) {
     /^\/(?:intl-[a-z]+\/)?playlist\/[A-Za-z0-9]{22}\/?$/.test(u.pathname)
   )
     return `https://open.spotify.com/playlist/${u.pathname.split("/").filter(Boolean).at(-1)}`;
-  throw Error("Нужна ссылка на плейлист YouTube, SoundCloud или Spotify");
+  throw Error(tr("Нужна ссылка на плейлист YouTube, SoundCloud или Spotify"));
 }
 async function spotifyTrack(item: Record<string, any>, fallbackUrl = "") {
   const t = item.track || item;
@@ -91,7 +92,7 @@ export async function parseSpotifyExport(
     ? value.playlists
     : [
         {
-          name: value?.name || "Из Spotify",
+          name: value?.name || tr("Из Spotify"),
           items: Array.isArray(value)
             ? value
             : value?.items || value?.tracks?.items || value?.tracks,
@@ -100,12 +101,12 @@ export async function parseSpotifyExport(
   const result: PlaylistPreview[] = [];
   for (const p of playlists) {
     if (!Array.isArray(p.items) || p.items.length > 50000)
-      throw Error("В файле нет поддерживаемого списка треков Spotify");
+      throw Error(tr("В файле нет поддерживаемого списка треков Spotify"));
     const tracks = (
       await Promise.all(p.items.map((t: any) => spotifyTrack(t)))
     ).filter((t): t is Track => !!t);
     result.push({
-      name: String(p.name || "Из Spotify").slice(0, 100),
+      name: String(p.name || tr("Из Spotify")).slice(0, 100),
       url: "",
       source: "spotify",
       tracks,
@@ -135,12 +136,12 @@ export async function fetchPlaylist(
   const url = normalizePlaylistUrl(input);
   const tracks: Track[] = [];
   let skipped = 0,
-    name = "Импортированный плейлист",
+    name = tr("Импортированный плейлист"),
     source: PlaylistPreview["source"] = "youtube",
     total: number | undefined;
   for (let offset = 0; offset < 5000; offset += 100) {
     signal?.throwIfAborted();
-    progress(`Читаем плейлист… ${tracks.length} треков`);
+    progress(tr("Читаем плейлист\u2026 {0} треков", { "0": tracks.length }));
     const data = androidCatalog()
       ? await playlistNative(url, offset, signal)
       : await api<any>(
@@ -155,14 +156,19 @@ export async function fetchPlaylist(
       const entity = spotifyEntity(data.embed);
       if (!entity)
         throw Error(
-          "Spotify не открыл список треков. Импортируй playlists.json из выгрузки данных Spotify — он содержит полный список.",
+          tr(
+            "Spotify не открыл список треков. Импортируй playlists.json из выгрузки данных Spotify \u2014 он содержит полный список.",
+          ),
         );
       const rows = entity.trackList;
       const items = (
         await Promise.all(rows.map((r: any) => spotifyTrack(r, url)))
       ).filter((t): t is Track => !!t);
       return {
-        name: String(entity.name || entity.title || "Из Spotify").slice(0, 100),
+        name: String(entity.name || entity.title || tr("Из Spotify")).slice(
+          0,
+          100,
+        ),
         url,
         source,
         tracks: items,
@@ -171,7 +177,7 @@ export async function fetchPlaylist(
       };
     }
     if (!Array.isArray(data.entries))
-      throw Error("Источник не вернул плейлист");
+      throw Error(tr("Источник не вернул плейлист"));
     const rows = await Promise.allSettled(
       data.entries.map((r: any) => {
         if (
@@ -179,7 +185,7 @@ export async function fetchPlaylist(
           ["private", "unavailable", "needs_auth"].includes(r.availability) ||
           /^\[(?:Deleted|Private) video\]$/i.test(r.title || "")
         )
-          return Promise.reject(Error("Недоступная запись"));
+          return Promise.reject(Error(tr("Недоступная запись")));
         return catalogTrack(r, source);
       }),
     );
@@ -191,7 +197,9 @@ export async function fetchPlaylist(
     if (data.entries.length < 100 || (total && offset + 100 >= total)) break;
     if (offset === 4900)
       throw Error(
-        "В плейлисте больше 5000 записей. Раздели его на несколько списков.",
+        tr(
+          "В плейлисте больше 5000 записей. Раздели его на несколько списков.",
+        ),
       );
   }
   return {
@@ -258,7 +266,7 @@ export async function saveImportedPlaylist(
   existingId?: string,
 ) {
   if (!preview.tracks.length)
-    throw Error("В плейлисте нет доступных записей для импорта");
+    throw Error(tr("В плейлисте нет доступных записей для импорта"));
   const old = existingId
     ? await db.playlists.get(existingId)
     : preview.url
@@ -270,7 +278,7 @@ export async function saveImportedPlaylist(
   await db.transaction("rw", db.tracks, db.playlists, async () => {
     const current = old ? await db.playlists.get(old.id) : undefined;
     if (existingId && (!current || current.deleted))
-      throw Error("Плейлист уже удалён");
+      throw Error(tr("Плейлист уже удалён"));
     if (current) Object.assign(old!, current);
     // Preserve matched recordings, local edits and manual additions on refresh.
     const previous = old ? await db.tracks.bulkGet(old.trackIds) : [];
@@ -307,7 +315,8 @@ export async function saveImportedPlaylist(
     const playlist: Playlist = {
       id: old?.id || crypto.randomUUID(),
       name: old?.name || preview.name,
-      description: old?.description || `Импорт ${preview.source}`,
+      description:
+        old?.description || tr("Импорт {0}", { "0": preview.source }),
       createdAt: old?.createdAt || now,
       updatedAt: now,
       deleted: false,

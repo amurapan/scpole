@@ -8,6 +8,7 @@ async function settings(page: Page) {
 }
 async function connect(page: Page) {
   await settings(page);
+  await page.getByRole("tab", { name: "Устройства", exact: true }).click();
   await page
     .getByText("Настроить синхронизацию библиотеки", { exact: true })
     .click();
@@ -41,7 +42,7 @@ test("a second device receives library and plays synchronized audio", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Добавить в любимые: Field" }).click();
   await connect(page);
-  const other = await browser.newContext();
+  const other = await browser.newContext({ locale: "ru-RU" });
   const second = await other.newPage();
   await second.goto("http://127.0.0.1:5198");
   await connect(second);
@@ -72,16 +73,18 @@ test("backup transfers playlists and audio into an empty device", async ({
     page.getByRole("button", { name: "Воспроизвести Field", exact: true }),
   ).toBeVisible();
   await settings(page);
+  await page.getByRole("tab", { name: "Хранилище", exact: true }).click();
   await page.getByLabel("Включить аудиофайлы в резервную копию").check();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Экспорт ZIP" }).click();
   const download = await downloading;
   const backup = info.outputPath("backup.zip");
   await download.saveAs(backup);
-  const other = await browser.newContext();
+  const other = await browser.newContext({ locale: "ru-RU" });
   const second = await other.newPage();
   await second.goto("http://127.0.0.1:5198");
   await settings(second);
+  await second.getByRole("tab", { name: "Хранилище", exact: true }).click();
   await second
     .locator('input[type=file][accept=".zip,application/zip"]')
     .setInputFiles(backup);
@@ -130,9 +133,7 @@ test("mobile library exposes playlists and deleting a queued track keeps the pla
   await page.getByRole("button", { name: "Действия: Field" }).click();
   await page.getByRole("button", { name: "Удалить из библиотеки" }).click();
   await page.getByRole("button", { name: "Удалить", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Развернуть плеер" }),
-  ).toContainText("Тишина");
+  await expect(page.locator(".player-bar")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Воспроизвести Field", exact: true }),
   ).toHaveCount(0);

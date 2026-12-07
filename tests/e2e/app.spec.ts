@@ -12,7 +12,7 @@ test("local music: import, deduplicate, play, seek, like, playlist and reload", 
   ).toBeVisible();
   await page.getByLabel("Импорт аудиофайлов").setInputFiles(audio);
   await expect(
-    page.getByRole("heading", { name: "Медиатека", exact: true }),
+    page.getByRole("heading", { name: "Моя музыка", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Воспроизвести Field", exact: true }),

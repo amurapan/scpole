@@ -42,7 +42,12 @@ export async function applySnapshot(value: Snapshot) {
   });
 }
 export async function toggleLike(track: Track) {
-  await db.tracks.put({ ...track, liked: !track.liked, updatedAt: Date.now() });
+  await db.tracks.put({
+    ...track,
+    liked: track.deleted || !track.liked,
+    deleted: false,
+    updatedAt: Date.now(),
+  });
 }
 export async function saveTrack(track: Track) {
   const old = await db.tracks.get(track.id);

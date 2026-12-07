@@ -1,3 +1,4 @@
+import { tr, getLocale } from "../core/i18n";
 import { useMemo } from "react";
 import { Play, ListPlus, Sparkles } from "lucide-react";
 import type { Track, HistoryItem } from "../core/model";
@@ -18,15 +19,17 @@ export function PersonalMixes({
     () =>
       [
         {
-          name: "Мой микс",
-          description:
+          name: tr("Мой микс"),
+          description: tr(
             "Любимое и близкое по исполнителям и жанрам. Обновляется каждый день.",
+          ),
           tracks: personalMix(tracks, history),
         },
         {
-          name: "Снова открыть",
-          description:
+          name: tr("Снова открыть"),
+          description: tr(
             "Музыка из твоей коллекции, которую ты давно не включал.",
+          ),
           tracks: rediscoverMix(tracks, history),
         },
       ].filter((m) => m.tracks.length),
@@ -34,11 +37,16 @@ export function PersonalMixes({
   );
   if (tracks.length < 3) return null;
   return (
-    <section aria-label="Персональные подборки" className="personal-mixes">
+    <section
+      aria-label={tr("Персональные подборки")}
+      className="personal-mixes"
+    >
       <div className="section-heading">
         <div>
-          <h2>Твоя частота</h2>
-          <p>Подборки по любимым трекам и истории на этом устройстве.</p>
+          <h2>{tr("Твоя частота")}</h2>
+          <p>
+            {tr("Подборки по любимым трекам и истории на этом устройстве.")}
+          </p>
         </div>
         <Sparkles size={22} />
       </div>
@@ -64,18 +72,21 @@ export function PersonalMixes({
                 onClick={() => task(() => playQueue(m.tracks))}
               >
                 <Play size={16} />
-                Слушать {m.name.toLowerCase()}
+                {tr("Слушать ")}
+                {m.name.toLowerCase()}
               </button>
               <button
                 className="icon-button"
-                aria-label={`Сохранить подборку «${m.name}»`}
+                aria-label={tr("Сохранить подборку \u00AB{0}\u00BB", {
+                  "0": m.name,
+                })}
                 onClick={() =>
                   task(async () => {
                     await createPlaylist(
-                      `${m.name} · ${new Date().toLocaleDateString("ru")}`,
+                      `${m.name} · ${new Date().toLocaleDateString(getLocale())}`,
                       m.tracks.map((t) => t.id),
                     );
-                    notify("Подборка сохранена в плейлисты");
+                    notify(tr("Подборка сохранена в плейлисты"));
                   })
                 }
               >
