@@ -1,3 +1,4 @@
+import { usePlaybackView } from "../core/playback-view";
 import { QRScanner } from "./QRScanner";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
@@ -6,7 +7,7 @@ import { api } from "../core/api";
 import { catalogConnection } from "../core/catalog";
 import { useSettings } from "../core/settings";
 import { validateServerAddress } from "../core/network";
-import { usePlayer, addToQueue } from "../core/player";
+import { addToQueue } from "../core/player";
 import { type Track } from "../core/model";
 import { tr, localizeError } from "../core/i18n";
 import { task, report } from "../core/ui";
@@ -40,7 +41,7 @@ export function ListeningRoom() {
   const [suggestions, setSuggestions] = useState<Track[]>([]);
   const [scanning, setScanning] = useState(false);
   const prefs = useSettings(),
-    player = usePlayer();
+    player = usePlaybackView();
   const [room, setRoom] = useState<Room | null>(null),
     [guest, setGuest] = useState<Invitation | null>(null),
     [invite, setInvite] = useState(""),

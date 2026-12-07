@@ -43,7 +43,7 @@ final class CatalogMediaSource extends CompositeMediaSource<Void> {
                 handler.post(() -> {
                     if (ticket != generation) return;
                     var http = new DefaultHttpDataSource.Factory().setDefaultRequestProperties(info.headers).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
-                    var data = new DefaultDataSource.Factory(context, http);
+                    var data = StreamCache.factory(context, info);
                     MediaItem item = original.buildUpon().setUri(info.url).setMimeType(info.mime).build();
                     var policy = new androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
                         @Override public long getRetryDelayMsFor(androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo error) {

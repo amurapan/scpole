@@ -1,3 +1,4 @@
+import { usePlaybackView } from "../core/playback-view";
 import { QRScanner } from "./QRScanner";
 import { useState } from "react";
 import QRCode from "qrcode";
@@ -11,7 +12,7 @@ import { validateServerAddress } from "../core/network";
 import { tr } from "../core/i18n";
 import { task, notify } from "../core/ui";
 export function DeviceHandoff() {
-  const player = usePlayer(),
+  const player = usePlaybackView(),
     prefs = useSettings();
   const [scanning, setScanning] = useState(false);
   const [qr, setQr] = useState(""),
@@ -112,7 +113,7 @@ export function DeviceHandoff() {
             body: JSON.stringify({
               queue: player.queue,
               index: player.index,
-              position: player.position,
+              position: usePlayer.getState().position,
             }),
           },
           10000,

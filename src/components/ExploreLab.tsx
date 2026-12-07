@@ -1,3 +1,4 @@
+import { usePlaybackView } from "../core/playback-view";
 import { useEffect, useRef, useState } from "react";
 import { searchRemote } from "../core/api";
 import {
@@ -32,7 +33,7 @@ export function ExploreLab({ onAction }: { onAction: TrackAction }) {
     [busy, setBusy] = useState(false),
     [preview, setPreview] = useState(false),
     [trip, setTrip] = useState(false);
-  const player = usePlayer(),
+  const player = usePlaybackView(),
     taste = useTaste(),
     controller = useRef<AbortController | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),

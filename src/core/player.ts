@@ -1,7 +1,10 @@
+import { takeBuffered, disposeBuffered } from "./preload";
+import { beginPlayback, playbackStage } from "./playback-metrics";
 import { rememberJourney } from "./journey";
 import { radioTracks, useTaste } from "./radio";
 import { tr } from "./i18n";
-import Hls from "hls.js";
+import type HlsType from "hls.js";
+import { hlsEngine } from "./hls-engine";
 import { addListening, type ListeningDay } from "./recap";
 import { androidCatalog, nativeQueueUrl } from "./catalog";
 import { create } from "zustand";
@@ -57,6 +60,7 @@ interface NativeAudioPlugin {
     position: number;
     repeat: string;
     previewSeconds?: number;
+    requestedAt?: number;
   }): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
@@ -115,7 +119,7 @@ export const usePlayer = create<PlayerState>((set) => ({
   set,
 }));
 export let audio = typeof Audio !== "undefined" ? new Audio() : null;
-let hls: Hls | undefined;
+let hls: HlsType | undefined;
 let generation = 0;
 let objectUrl: string | undefined;
 let loadedId: string | undefined;
@@ -140,7 +144,12 @@ export function currentTrack() {
 function errorMessage(e: unknown) {
   return e instanceof Error ? e.message : tr("Не удалось воспроизвести трек");
 }
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
 function persistQueue() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(flushQueue, 350);
+}
+function flushQueue() {
   const s = state();
   rememberJourney(s.queue, s.index, s.position);
   try {
@@ -187,6 +196,9 @@ async function load(index: number, startAt = 0) {
   const s = state();
   const track = s.queue[index];
   if (!track) return;
+  const requestedAt = Date.now();
+  const buffered = isNative ? undefined : takeBuffered(track.id);
+  beginPlayback(track.id, track.source, !!buffered);
   clearPrepared();
   finishOverlap();
   const ticket = ++generation;
@@ -210,8 +222,14 @@ async function load(index: number, startAt = 0) {
       URL.revokeObjectURL(objectUrl);
       objectUrl = undefined;
     }
-    const url = await resolveAudio(track);
-    if (ticket !== generation) return;
+    const url = buffered ? "" : await resolveAudio(track);
+    const Hls =
+      buffered?.hls || url.includes("format=hls") ? await hlsEngine() : null;
+    playbackStage("resolved", track.id);
+    if (ticket !== generation) {
+      if (buffered) disposeBuffered(buffered);
+      return;
+    }
     if (isNative) {
       await initNative();
       let tracks: NativeSong[] = [];
@@ -269,6 +287,7 @@ async function load(index: number, startAt = 0) {
       }
       if (ticket !== generation) return;
       await NativeAudio.setQueue({
+        requestedAt,
         tracks,
         index: nativeIndex,
         position: startAt,
@@ -284,8 +303,28 @@ async function load(index: number, startAt = 0) {
       if (useSettings.getState().sleepEnd)
         await NativeAudio.setSleep({ seconds: -1 });
     } else if (audio) {
-      if (url.includes("format=hls") && Hls.isSupported()) {
-        hls = new Hls({ enableWorker: false, maxBufferLength: 30 });
+      if (buffered) {
+        audio.removeAttribute("src");
+        audio.load();
+        audio = buffered.element;
+        hls = buffered.hls;
+        bindAudio(audio);
+        if (hls && Hls)
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (data.fatal && ticket === generation) {
+              hls?.destroy();
+              hls = undefined;
+              loadedId = undefined;
+              patch({
+                busy: false,
+                playing: false,
+                error: tr("Поток прерван. Запусти трек ещё раз."),
+              });
+            }
+          });
+        if (context) await applyEqualizer();
+      } else if (Hls && Hls.isSupported()) {
+        hls = new Hls({ enableWorker: true, maxBufferLength: 30 });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal && ticket === generation) {
             hls?.destroy();
@@ -349,6 +388,7 @@ async function acceptNativeState(s: NativeState) {
     return;
   }
   const previous = currentTrack()?.id;
+  if (s.playing && previous) playbackStage("audible", previous);
   patch({
     index: s.index,
     position: s.position,
@@ -423,7 +463,16 @@ export async function playQueue(tracks: Track[], index = 0, preview = false) {
     queue = [first, ...shuffled(queue.filter((_, i) => i !== index))];
     index = 0;
   }
-  rememberJourney(state().queue, state().index, state().position);
+  const previousQueue = state();
+  setTimeout(
+    () =>
+      rememberJourney(
+        previousQueue.queue,
+        previousQueue.index,
+        previousQueue.position,
+      ),
+    0,
+  );
   patch({ queue });
   await load(index);
 }
@@ -752,6 +801,7 @@ function bindAudio(element: HTMLAudioElement) {
   });
   audio.addEventListener("playing", () => {
     if (audio !== element) return;
+    if (currentTrack()) playbackStage("audible", currentTrack()!.id);
     patch({ playing: true, busy: false });
     if ("mediaSession" in navigator)
       navigator.mediaSession.playbackState = "playing";
@@ -808,6 +858,11 @@ if ("mediaSession" in navigator && !isNative) {
     } catch {}
 }
 setInterval(persistQueue, 10000);
+if (typeof window !== "undefined")
+  window.addEventListener("pagehide", () => {
+    clearTimeout(persistTimer);
+    flushQueue();
+  });
 window.addEventListener("pagehide", persistQueue);
 export async function importNativeListening() {
   if (!androidCatalog()) return;
@@ -884,7 +939,7 @@ useTaste.subscribe((p) => {
 interface Prepared {
   id: string;
   element: HTMLAudioElement;
-  hls?: Hls;
+  hls?: HlsType;
   objectUrl?: string;
 }
 let prepared: Prepared | undefined;
@@ -923,12 +978,13 @@ async function prepareUpcoming(track: Track) {
     const url = media
       ? (p.objectUrl = URL.createObjectURL(media.blob))
       : await streamUrl(track);
+    const Hls = url.includes("format=hls") ? await hlsEngine() : null;
     if (ticket !== preparing) {
       disposePrepared(p);
       return;
     }
-    if (url.includes("format=hls") && Hls.isSupported()) {
-      p.hls = new Hls({ enableWorker: false, maxBufferLength: 15 });
+    if (Hls && Hls.isSupported()) {
+      p.hls = new Hls({ enableWorker: true, maxBufferLength: 15 });
       p.hls.loadSource(url);
       p.hls.attachMedia(p.element);
     } else p.element.src = url;

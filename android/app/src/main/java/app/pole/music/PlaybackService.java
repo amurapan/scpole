@@ -26,7 +26,7 @@ public class PlaybackService extends MediaSessionService {
     private androidx.media3.exoplayer.RenderersFactory renderersFactory;
     private final NativeRadio radio=new NativeRadio();
     private final Handler statsHandler = new Handler(Looper.getMainLooper());
-    private final Runnable statsTick = new Runnable() { @Override public void run() { if (session != null) {ListeningStats.sample(PlaybackService.this, session.getPlayer());if(!previewTick(session.getPlayer()))radio.tick(PlaybackService.this,session.getPlayer(),statsHandler);AudioProfiles.tick(PlaybackService.this);} statsHandler.postDelayed(this, 1000); } };
+    private final Runnable statsTick = new Runnable() { @Override public void run() { if (session != null) {ListeningStats.sample(PlaybackService.this, session.getPlayer());if(!previewTick(session.getPlayer()))radio.tick(PlaybackService.this,session.getPlayer(),statsHandler);AudioProfiles.tick(PlaybackService.this);warmNext();} statsHandler.postDelayed(this, 1000); } };
     private static WeakReference<PlaybackService> active = new WeakReference<>(null);
     private final Handler sleepHandler = new Handler(Looper.getMainLooper());
     private Runnable sleepTask;
@@ -41,6 +41,17 @@ public class PlaybackService extends MediaSessionService {
         if(player.isPlaying()&&advanced>0&&advanced<=elapsed+1)previewRemaining-=Math.min(elapsed,advanced);
         if(previewRemaining<=0){player.pause();previewRemaining=0;}
         return true;
+    }
+    private String warmedNext = "";
+    private void warmNext() {
+        var player = session.getPlayer();
+        if (!player.isPlaying() || !player.hasNextMediaItem()) return;
+        var next = player.getMediaItemAt(player.getNextMediaItemIndex());
+        if (next.localConfiguration == null || !"pole".equals(next.localConfiguration.uri.getScheme())) return;
+        String url = next.localConfiguration.uri.getQueryParameter("url");
+        if (url == null || url.equals(warmedNext)) return;
+        warmedNext = url;
+        try { StreamPreloader.warm(this, url); } catch (Exception ignored) {}
     }
     private long sleepDeadline;
     static boolean sleepSoon(){PlaybackService service=active.get();return service!=null&&service.sleepDeadline>0&&service.sleepDeadline-android.os.SystemClock.elapsedRealtime()<30000;}
@@ -95,7 +106,7 @@ public class PlaybackService extends MediaSessionService {
         statsHandler.post(statsTick);
     }
     private ExoPlayer createPlayer(){
-        var loadControl = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000,45000,1000,2000).build();
+        var loadControl = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(10000,30000,350,1500).build();
         ExoPlayer player=new ExoPlayer.Builder(this,renderersFactory).setMediaSourceFactory(sources).setLoadControl(loadControl).build();
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);
         player.addListener(new androidx.media3.common.Player.Listener() {
@@ -133,6 +144,12 @@ public class PlaybackService extends MediaSessionService {
                     player.seekTo(index, position);
                     player.prepare();
                 });
+            }
+        });
+        player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            @Override public void onAudioPositionAdvancing(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime time, long start) {
+                var item = player.getCurrentMediaItem();
+                if (item != null) PlaybackTrace.audible(item.mediaId);
             }
         });
         player.setHandleAudioBecomingNoisy(true);

@@ -23,7 +23,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await expect(
-    page.getByRole("heading", { name: "На твоей волне." }),
+    page.getByRole("heading", { name: "Главная", exact: true }),
   ).toBeVisible();
   await page
     .getByLabel("Импорт аудиофайлов")
@@ -38,7 +38,7 @@ try {
     page.getByRole("button", { name: "Пауза", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Настройки", exact: true })
+    .locator(".sidebar-bottom").getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
   await page.getByRole("tab", { name: "Устройства", exact: true }).click();
@@ -53,7 +53,9 @@ try {
     timeout: 30000,
   });
   if (process.env.POLE_LIVE_STREAM_TEST === "1") {
-    await page.getByRole("button", { name: "Добавить", exact: true }).click();
+    await page.locator(".main-nav").getByRole("button", { name: "Моя музыка", exact: true }).click();
+    await page.locator(".library-more summary").click();
+    await page.getByRole("button", { name: "Добавить по ссылке", exact: true }).click();
     await page
       .getByLabel("YouTube или SoundCloud", { exact: true })
       .fill("https://www.youtube.com/watch?v=BB49x_uMlGA");
@@ -82,7 +84,7 @@ try {
     await page.getByRole("button", { name: "Пауза", exact: true }).click();
     console.log("Packaged Linux: real YouTube HLS playback and seek passed.");
     await page
-      .getByRole("button", { name: "Настройки", exact: true })
+      .locator(".sidebar-bottom").getByRole("button", { name: "Настройки", exact: true })
       .filter({ visible: true })
       .click();
     await page.getByRole("tab", { name: "Устройства", exact: true }).click();

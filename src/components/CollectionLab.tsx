@@ -1,3 +1,4 @@
+import { PersonalMixes } from "./PersonalMixes";
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../core/db";
@@ -35,6 +36,10 @@ export function CollectionLab({ onAction }: { onAction: TrackAction }) {
   return (
     <section className="collection-lab">
       <h2>{tr("Моя коллекция")}</h2>
+      <details className="help-details">
+        <summary>{tr("Персональные подборки")}</summary>
+        <PersonalMixes tracks={tracks} history={history} />
+      </details>
       <div className="button-row">
         {Object.entries(smartNames).map(([key, name]) => (
           <button

@@ -1,7 +1,9 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
 async function settings(page: Page) {
   await page
+    .locator(".topbar-actions,.sidebar-bottom")
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
@@ -40,7 +42,7 @@ test("a second device receives library and plays synchronized audio", async ({
   await expect(
     page.getByRole("button", { name: "Воспроизвести Field", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Добавить в любимые: Field" }).click();
+  await like(page, "Field");
   await connect(page);
   const other = await browser.newContext({ locale: "ru-RU" });
   const second = await other.newPage();
@@ -50,9 +52,15 @@ test("a second device receives library and plays synchronized audio", async ({
     .getByRole("button", { name: /^(Медиатека|Моя музыка)$/ })
     .filter({ visible: true })
     .click();
+  await second
+    .getByRole("button", { name: "Действия: Field", exact: true })
+    .click();
   await expect(
-    second.getByRole("button", { name: "Убрать из любимых: Field" }),
+    second
+      .getByRole("dialog")
+      .getByRole("button", { name: "Убрать из любимых", exact: true }),
   ).toBeVisible();
+  await second.keyboard.press("Escape");
   await second
     .getByRole("button", { name: "Воспроизвести Field", exact: true })
     .click();
@@ -73,7 +81,7 @@ test("backup transfers playlists and audio into an empty device", async ({
     page.getByRole("button", { name: "Воспроизвести Field", exact: true }),
   ).toBeVisible();
   await settings(page);
-  await page.getByRole("tab", { name: "Хранилище", exact: true }).click();
+  await page.getByRole("tab", { name: "Загрузки", exact: true }).click();
   await page.getByLabel("Включить аудиофайлы в резервную копию").check();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Экспорт ZIP" }).click();
@@ -84,7 +92,7 @@ test("backup transfers playlists and audio into an empty device", async ({
   const second = await other.newPage();
   await second.goto("http://127.0.0.1:5198");
   await settings(second);
-  await second.getByRole("tab", { name: "Хранилище", exact: true }).click();
+  await second.getByRole("tab", { name: "Загрузки", exact: true }).click();
   await second
     .locator('input[type=file][accept=".zip,application/zip"]')
     .setInputFiles(backup);

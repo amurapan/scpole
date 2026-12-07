@@ -50,6 +50,7 @@ export function youtubeEntries(data) {
     throw new Error("No public results; use extractor fallback");
   return entries;
 }
+const audioMetadata = new Map();
 let clientId,
   clientAt = 0;
 async function getText(url, signal) {
@@ -116,6 +117,11 @@ export async function publicSearch(query, source) {
     );
     if (!Array.isArray(data.collection))
       throw new Error("Search response changed");
+    for (const track of data.collection) {
+      audioMetadata.set(track.permalink_url, { track, at: Date.now() });
+      if (audioMetadata.size > 100)
+        audioMetadata.delete(audioMetadata.keys().next().value);
+    }
     return data.collection.map((v) => ({
       id: String(v.id),
       title: v.title,
@@ -129,4 +135,53 @@ export async function publicSearch(query, source) {
     clientId = undefined;
     throw error;
   }
+}
+
+export async function publicSoundcloudStream(url, cancellation) {
+  const entry = audioMetadata.get(url);
+  if (
+    !entry ||
+    !clientId ||
+    Date.now() - entry.at > 300000 ||
+    entry.track.policy !== "ALLOW"
+  )
+    return null;
+  const track = entry.track;
+  const formats = (track.media?.transcodings || []).filter(
+    (f) =>
+      !f.snipped &&
+      /^audio\/(mpeg$|mpegurl$|mp4(?:;|$))/.test(f.format?.mime_type || "") &&
+      f.url?.startsWith("https://api-v2.soundcloud.com/media/"),
+  );
+  const chosen =
+    formats.find((f) => f.format.protocol === "progressive") || formats[0];
+  if (!chosen) return null;
+  const endpoint = new URL(chosen.url);
+  endpoint.searchParams.set("client_id", clientId);
+  endpoint.searchParams.set(
+    "track_authorization",
+    track.track_authorization || "",
+  );
+  const audio = JSON.parse(
+    await getText(
+      endpoint,
+      cancellation
+        ? AbortSignal.any([cancellation, AbortSignal.timeout(5000)])
+        : AbortSignal.timeout(5000),
+    ),
+  ).url;
+  const parsed = new URL(audio);
+  if (
+    parsed.protocol !== "https:" ||
+    !(
+      parsed.hostname.endsWith(".sndcdn.com") ||
+      parsed.hostname === "playback.media-streaming.soundcloud.cloud"
+    )
+  )
+    throw Error("Unexpected stream host");
+  return {
+    url: audio,
+    protocol: chosen.format.protocol === "hls" ? "m3u8_native" : "https",
+    http_headers: {},
+  };
 }

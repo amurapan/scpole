@@ -11,7 +11,21 @@ export function Cover({
   className?: string;
   size?: number;
 }) {
-  const src = safeArtwork(track?.artwork);
+  let src = safeArtwork(track?.artwork);
+  if (src) {
+    const url = new URL(src);
+    if (url.hostname.endsWith(".ytimg.com") && size <= 180)
+      url.pathname = url.pathname.replace(
+        /\/(maxresdefault|hqdefault|sddefault)\.jpg$/,
+        "/mqdefault.jpg",
+      );
+    if (url.hostname.endsWith(".sndcdn.com"))
+      url.pathname = url.pathname.replace(
+        /-(large|t500x500|t200x200)\.(jpg|png)$/,
+        `-${size <= 180 ? "t200x200" : "t500x500"}.$2`,
+      );
+    src = url.href;
+  }
   let hash = 0;
   for (const c of track?.artist || track?.title || tr("поле"))
     hash = (hash * 31 + c.charCodeAt(0)) | 0;
@@ -27,9 +41,13 @@ export function Cover({
     >
       {src ? (
         <img
+          key={src}
           src={src}
           alt=""
-          loading="lazy"
+          loading={size > 300 ? "eager" : "lazy"}
+          decoding="async"
+          width={size}
+          height={size}
           referrerPolicy="no-referrer"
           onError={(e) => {
             e.currentTarget.style.display = "none";

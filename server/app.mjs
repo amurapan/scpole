@@ -626,7 +626,9 @@ export async function createApp({
       const expires = Date.now() + 7 * 86400000;
       tickets.set(track.id, { track, expires });
       while (tickets.size > 10000) tickets.delete(tickets.keys().next().value);
-      const info = await providerApi.stream(track);
+      const info = await providerApi.stream(track, {
+        background: req.body.preload === true,
+      });
       res.json({
         path: `/listen/${track.id}?expires=${expires}&sig=${signature(track.id, expires)}${info.hls ? "&format=hls" : ""}`,
       });

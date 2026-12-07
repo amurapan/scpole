@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 test("saving an online search result makes it playable in the offline library", async ({
@@ -79,14 +80,16 @@ test("personal daily mix plays and can be saved as an ordinary playlist", async 
   await expect(
     page.getByRole("button", { name: "Воспроизвести Three", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: /^(Главная|Поле — главная)$/ })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await libraryAction(page, "Моя коллекция");
+  await page.getByText("Персональные подборки", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Твоя частота" }),
   ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
   await page
     .getByRole("button", { name: "Слушать мой микс", exact: true })
     .click();
@@ -123,9 +126,9 @@ test("first desktop launch searches YouTube and plays without opening connection
     });
   });
   await page.route("**/api/search?*", async (route) => {
-    expect(new URL(route.request().url()).searchParams.get("source")).toBe(
-      "youtube",
-    );
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get("q") !== "indie alternative music")
+      expect(query.get("source")).toBe("youtube");
     await route.fulfill({
       json: {
         tracks: [
@@ -154,7 +157,7 @@ test("first desktop launch searches YouTube and plays without opening connection
     route.fulfill({ body: audio, contentType: "audio/wav" }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Найти музыку", exact: true }).click();
+  await navigate(page, "Поиск");
   await expect(
     page.getByRole("button", { name: "Подключить сервер" }),
   ).toHaveCount(0);

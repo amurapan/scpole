@@ -707,5 +707,12 @@
   "Лимит заявок достигнут": "Order limit reached",
   "Трек уже в очереди": "Track is already in queue",
   "Голосование недоступно": "Voting is not available",
-  "Заявка не найдена": "Application not found"
+  "Заявка не найдена": "Application not found",
+  "Для тебя": "For you",
+  "Добавить по ссылке": "Add by link",
+  "Ещё": "More",
+  "Передать воспроизведение": "Transfer playback",
+  "Продолжить слушать": "Continue listening",
+  "Загрузки": "Downloads",
+  "Дополнительно": "Advanced"
 }

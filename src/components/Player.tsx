@@ -1,4 +1,9 @@
-import { TrackTools } from "./TrackTools";
+import { PlaybackTimeline } from "./PlaybackTimeline";
+import { VirtualRows } from "./VirtualRows";
+import { usePlaybackView } from "../core/playback-view";
+const TrackTools = lazy(() =>
+  import("./TrackTools").then((m) => ({ default: m.TrackTools })),
+);
 import { localizeError, tr } from "../core/i18n";
 import {
   Play,
@@ -22,15 +27,17 @@ import {
   Timer,
   SlidersHorizontal,
   RotateCw,
+  MoreHorizontal,
+  Users,
+  Radio,
+  Smartphone,
 } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
-  usePlayer,
   togglePlay,
   next,
   previous,
-  seek,
   setVolume,
   toggleShuffle,
   cycleRepeat,
@@ -42,12 +49,24 @@ import {
 } from "../core/player";
 import { useSettings } from "../core/settings";
 import { db, toggleLike } from "../core/db";
-import { formatTime } from "../core/model";
 import { task } from "../core/ui";
-import { Cover } from "./common";
-export function Player({ onEqualizer }: { onEqualizer: () => void }) {
-  const [alternatives,setAlternatives]=useState(false);
-  const s = usePlayer();
+import { Cover, Modal } from "./common";
+const DeviceHandoff = lazy(() =>
+  import("./DeviceHandoff").then((m) => ({ default: m.DeviceHandoff })),
+);
+export function Player({
+  onEqualizer,
+  onRoom,
+}: {
+  onEqualizer: () => void;
+  onRoom: () => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [handoff, setHandoff] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const [alternatives, setAlternatives] = useState(false);
+  const s = usePlaybackView();
   const prefs = useSettings();
   const track = s.queue[s.index];
   const stored = useLiveQuery(
@@ -57,7 +76,15 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
   const favorite = stored?.liked && !stored.deleted;
   const expandedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!s.expanded) return;
+    if (s.expanded) {
+      setMounted(true);
+      return;
+    }
+    const timer = setTimeout(() => setMounted(false), 220);
+    return () => clearTimeout(timer);
+  }, [s.expanded]);
+  useEffect(() => {
+    if (!mounted || !s.expanded) return;
     const previous = document.activeElement as HTMLElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -84,7 +111,7 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
       document.body.style.overflow = overflow;
       previous?.focus();
     };
-  }, [s.expanded]);
+  }, [s.expanded, mounted]);
   const controls = (
     <div className="transport" dir="ltr">
       <button
@@ -147,27 +174,7 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
       </button>
     </div>
   );
-  const timeline = (
-    <div className="timeline" dir="ltr">
-      <span>{formatTime(s.position)}</span>
-      <input
-        aria-label={tr("Позиция воспроизведения")}
-        type="range"
-        min="0"
-        max={s.duration || 1}
-        step="0.1"
-        value={Math.min(s.position, s.duration || 1)}
-        disabled={!track || !s.duration}
-        onChange={(e) => seek(Number(e.target.value))}
-        style={
-          {
-            "--progress": `${s.duration ? (s.position / s.duration) * 100 : 0}%`,
-          } as React.CSSProperties
-        }
-      />
-      <span>{formatTime(s.duration)}</span>
-    </div>
-  );
+  const timeline = <PlaybackTimeline />;
   return (
     <>
       <footer className="player-bar" hidden={!track}>
@@ -254,11 +261,17 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
           </button>
         </div>
       </footer>
-      {alternatives && track && <TrackTools track={track} onClose={()=>setAlternatives(false)}/>}
+      {alternatives && track && (
+        <Suspense fallback={null}>
+          <TrackTools track={track} onClose={() => setAlternatives(false)} />
+        </Suspense>
+      )}
       {s.error && (
         <div className="player-error" role="alert">
           <span>{localizeError(s.error)}</span>
-          <button onClick={()=>setAlternatives(true)}>{tr("Найти другую запись")}</button>
+          <button onClick={() => setAlternatives(true)}>
+            {tr("Найти другую запись")}
+          </button>
           <button onClick={() => task(() => jumpTo(s.index))}>
             <RotateCw size={15} />
             {tr("Повторить")}
@@ -276,7 +289,6 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
         <aside className="queue-panel" aria-label={tr("Очередь")}>
           <div className="section-heading">
             <div>
-              <span className="eyebrow">{tr("СЕЙЧАС И ДАЛЬШЕ")}</span>
               <h2>{tr("Очередь")}</h2>
             </div>
             <button
@@ -287,6 +299,16 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
               <X />
             </button>
           </div>
+          <button
+            className="text-button room-entry"
+            onClick={() => {
+              s.set({ queueOpen: false });
+              onRoom();
+            }}
+          >
+            <Users size={18} />
+            {tr("Слушаем вместе")}
+          </button>
           {s.queue.length ? (
             <>
               <div className="queue-meta">
@@ -299,50 +321,57 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
                 </button>
               </div>
               <div className="queue-tracks">
-                {s.queue.map((t, i) => (
-                  <div
-                    className={`queue-track ${i === s.index ? "active" : ""}`}
-                    key={`${t.id}-${i}`}
-                  >
-                    <button
-                      className="queue-track-info"
-                      onClick={() => task(() => jumpTo(i))}
-                    >
-                      <Cover track={t} size={42} />
-                      <span>
-                        <strong>{t.title}</strong>
-                        <small>{t.artist}</small>
-                      </span>
-                    </button>
-                    <div>
-                      <button
-                        className="icon-button"
-                        disabled={i === 0}
-                        aria-label={tr("Поднять {0}", { "0": t.title })}
-                        onClick={() => task(() => moveInQueue(i, i - 1))}
+                <VirtualRows
+                  count={s.queue.length}
+                  height={72}
+                  render={(i) => {
+                    const t = s.queue[i];
+                    return (
+                      <div
+                        className={`queue-track ${i === s.index ? "active" : ""}`}
+                        key={`${t.id}-${i}`}
                       >
-                        <ArrowUp size={14} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        disabled={i === s.queue.length - 1}
-                        aria-label={tr("Опустить {0}", { "0": t.title })}
-                        onClick={() => task(() => moveInQueue(i, i + 1))}
-                      >
-                        <ArrowDown size={14} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={tr("Убрать {0} из очереди", {
-                          "0": t.title,
-                        })}
-                        onClick={() => task(() => removeFromQueue(i))}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                        <button
+                          className="queue-track-info"
+                          onClick={() => task(() => jumpTo(i))}
+                        >
+                          <Cover track={t} size={42} />
+                          <span>
+                            <strong>{t.title}</strong>
+                            <small>{t.artist}</small>
+                          </span>
+                        </button>
+                        <div>
+                          <button
+                            className="icon-button"
+                            disabled={i === 0}
+                            aria-label={tr("Поднять {0}", { "0": t.title })}
+                            onClick={() => task(() => moveInQueue(i, i - 1))}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            disabled={i === s.queue.length - 1}
+                            aria-label={tr("Опустить {0}", { "0": t.title })}
+                            onClick={() => task(() => moveInQueue(i, i + 1))}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                          <button
+                            className="icon-button"
+                            aria-label={tr("Убрать {0} из очереди", {
+                              "0": t.title,
+                            })}
+                            onClick={() => task(() => removeFromQueue(i))}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
               </div>
             </>
           ) : (
@@ -354,9 +383,31 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
           )}
         </aside>
       )}
-      {s.expanded && (
+      {mounted && (
         <div
-          className="expanded-player"
+          className={`expanded-player ${s.expanded ? "is-open" : "is-closing"}`}
+          inert={!s.expanded}
+          onTouchStart={(e) => {
+            if (
+              (e.target as HTMLElement).closest(
+                ".expanded-artwork,.expanded-heading",
+              )
+            )
+              touch.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+              };
+          }}
+          onTouchEnd={(e) => {
+            const start = touch.current;
+            touch.current = null;
+            if (
+              start &&
+              e.changedTouches[0].clientY - start.y > 80 &&
+              Math.abs(e.changedTouches[0].clientX - start.x) < 80
+            )
+              s.set({ expanded: false });
+          }}
           ref={expandedRef}
           role="dialog"
           aria-modal="true"
@@ -366,7 +417,14 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
           }}
         >
           <div className="expanded-heading">
-            <span className="eyebrow">{tr("СЕЙЧАС ИГРАЕТ")}</span>
+            <span>{tr("СЕЙЧАС ИГРАЕТ")}</span>
+            <button
+              className="icon-button"
+              aria-label={tr("Ещё")}
+              onClick={() => setMenu(true)}
+            >
+              <MoreHorizontal />
+            </button>
             <button
               autoFocus
               className="icon-button"
@@ -403,11 +461,14 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
               {controls}
               <div className="expanded-bottom">
                 <button
-                  className={`secondary-button ${s.sleepAt ? "selected" : ""}`}
-                  onClick={() => setSleep(s.sleepAt ? 0 : 30)}
+                  className="text-button"
+                  onClick={() => {
+                    s.set({ expanded: false });
+                    onRoom();
+                  }}
                 >
-                  <Timer size={16} />
-                  {s.sleepAt ? tr("Таймер включён") : tr("Сон через 30 мин")}
+                  <Users size={18} />
+                  {tr("Слушаем вместе")}
                 </button>
                 <button
                   className="icon-button"
@@ -416,19 +477,8 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
                 >
                   <ListMusic />
                 </button>
-                <button
-                  className="icon-button"
-                  aria-label={tr("Настроить звук")}
-                  onClick={() => {
-                    s.set({ expanded: false });
-                    onEqualizer();
-                  }}
-                >
-                  <SlidersHorizontal />
-                </button>
               </div>
-              {alternatives && track && <TrackTools track={track} onClose={()=>setAlternatives(false)}/>}
-      {s.error && (
+              {s.error && (
                 <p className="error-text">{localizeError(s.error)}</p>
               )}
               {s.queue[s.index + 1] && (
@@ -449,6 +499,62 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
             {tr("поле")}
           </span>
         </div>
+      )}
+      {menu && (
+        <Modal title={tr("Плеер")} onClose={() => setMenu(false)}>
+          <div className="action-list">
+            <button
+              onClick={() => {
+                setMenu(false);
+                setAlternatives(true);
+              }}
+            >
+              <Radio />
+              {tr("Трек и открытия")}
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                s.set({ expanded: false });
+                onEqualizer();
+              }}
+            >
+              <SlidersHorizontal />
+              {tr("Настроить звук")}
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                setSleep(s.sleepAt ? 0 : 30);
+              }}
+            >
+              <Timer />
+              {s.sleepAt
+                ? tr("Выключить таймер сна")
+                : tr("Таймер сна 30 минут")}
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                setHandoff(true);
+              }}
+            >
+              <Smartphone />
+              {tr("Передать воспроизведение")}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {handoff && (
+        <Modal
+          title={tr("Передать воспроизведение")}
+          onClose={() => setHandoff(false)}
+          wide
+        >
+          <Suspense fallback={null}>
+            <DeviceHandoff />
+          </Suspense>
+        </Modal>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 test.use({ baseURL: "http://127.0.0.1:5200" });
@@ -20,7 +21,7 @@ test("production app opens and imports audio without a network", async ({
   await context.setOffline(true);
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "На твоей волне." }),
+    page.getByRole("heading", { name: "Главная", exact: true }),
   ).toBeVisible();
   await page
     .getByLabel("Импорт аудиофайлов")

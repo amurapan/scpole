@@ -50,7 +50,7 @@ try {
   );
   await page.reload({ waitUntil: "domcontentloaded" });
   await page
-    .getByRole("heading", { name: "На твоей волне.", exact: true })
+    .getByRole("heading", { name: "Главная", exact: true })
     .waitFor({ timeout: 60000 });
   console.log("Android UI ready (Russian, no server configured)");
   await page.evaluate(() =>
@@ -250,7 +250,7 @@ try {
   });
   adb("shell", "svc", "wifi", "disable");
   adb("shell", "svc", "data", "disable");
-  await row.locator(".track-number").click();
+  await row.locator(".track-info").click();
   await expect
     .poll(
       () => page.evaluate(() => window.Capacitor.Plugins.PoleAudio.getState()),

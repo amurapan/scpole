@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect } from "@playwright/test";
 const connection = {
   serverUrl: "http://127.0.0.1:47839",
@@ -32,7 +33,7 @@ test("switching source repeats the current query without pressing Find", async (
   const calls: string[] = [];
   await page.route("**/api/search?*", async (route) => {
     const u = new URL(route.request().url());
-    calls.push(u.search);
+    if (u.searchParams.get("q") === "ambient") calls.push(u.search);
     const source = u.searchParams.get("source");
     await route.fulfill({
       json: {
@@ -48,7 +49,7 @@ test("switching source repeats the current query without pressing Find", async (
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Найти музыку", exact: true }).click();
+  await navigate(page, "Поиск");
   await page.getByLabel("Поиск музыки").fill("ambient");
   await page.getByLabel("Поиск музыки").press("Enter");
   await expect(
@@ -110,7 +111,7 @@ test("imports a playlist, retains Spotify placeholders and opens recap", async (
     }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: /Вся коллекция рядом/ }).click();
+  await libraryAction(page, "Импорт плейлиста");
   await page
     .getByLabel("Ссылка на плейлист", { exact: true })
     .fill("https://youtube.com/playlist?list=PLabcdefghijk");
@@ -124,7 +125,7 @@ test("imports a playlist, retains Spotify placeholders and opens recap", async (
     .getByRole("button", { name: /^(Главная|Слушать)$/ })
     .filter({ visible: true })
     .click();
-  await page.getByRole("button", { name: /Вся коллекция рядом/ }).click();
+  await libraryAction(page, "Импорт плейлиста");
   await page
     .locator('input[type="file"][accept="application/json,.json"]')
     .setInputFiles({
@@ -160,7 +161,7 @@ test("imports a playlist, retains Spotify placeholders and opens recap", async (
     .getByRole("button", { name: /^(Медиатека|Моя музыка)$/ })
     .filter({ visible: true })
     .click();
-  await page.getByRole("button", { name: /^Моё Поле/i }).click();
+  await libraryAction(page, "Моё Поле");
   await expect(
     page.getByText("Твоя история начинается со звука"),
   ).toBeVisible();
@@ -188,7 +189,7 @@ test("recap counts actual playback and exports a shareable PNG", async ({
     .getByRole("button", { name: "Моя музыка", exact: true })
     .filter({ visible: true })
     .click();
-  await page.getByRole("button", { name: /^Моё Поле/i }).click();
+  await libraryAction(page, "Моё Поле");
   await expect(
     page.getByRole("heading", { name: "Твои треки", exact: true }),
   ).toBeVisible();

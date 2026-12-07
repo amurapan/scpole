@@ -153,11 +153,12 @@ final class CatalogEngine {
     static StreamInfo stream(Context context, String input) throws Exception {
         return stream(context, input, UUID.randomUUID().toString());
     }
-    private static StreamInfo stream(Context context, String input, String id) throws Exception {
+    static StreamInfo stream(Context context, String input, String id) throws Exception {
         String url = canonical(input);
         synchronized (locks.computeIfAbsent("stream:" + url, ignored -> new Object())) {
             StreamInfo cached = streams.get(url);
             if (cached != null && cached.expires > System.currentTimeMillis()) return cached;
+            if (url.startsWith("https://soundcloud.com/")) { try { StreamInfo fast = CatalogSearch.soundcloudStream(url, id); streams.put(url, fast); return fast; } catch (Exception ignored) { if (isCancelled(id)) throw new IOException("Cancelled"); } }
             YoutubeDLRequest request = request(url);
             request.addOption("--skip-download");
             request.addOption("-f", "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best");

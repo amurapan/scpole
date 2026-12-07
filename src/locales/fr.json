@@ -707,5 +707,12 @@
   "Лимит заявок достигнут": "Limite de commande atteinte",
   "Трек уже в очереди": "La piste est déjà en file d'attente",
   "Голосование недоступно": "Le vote n'est pas disponible",
-  "Заявка не найдена": "Application non trouvée"
+  "Заявка не найдена": "Application non trouvée",
+  "Для тебя": "Pour vous",
+  "Добавить по ссылке": "Ajouter avec un lien",
+  "Ещё": "Plus",
+  "Передать воспроизведение": "Transférer la lecture",
+  "Продолжить слушать": "Continuer à écouter",
+  "Загрузки": "Téléchargements",
+  "Дополнительно": "Avancé"
 }

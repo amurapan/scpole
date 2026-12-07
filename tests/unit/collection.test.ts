@@ -55,6 +55,14 @@ it("groups only matching recordings with compatible duration and version", () =>
     d = song("d", { duration: 245 });
   expect(groupRecordings([a, b, c, d]).map((g) => g.length)).toEqual([2, 1, 1]);
 });
+it("keeps order and version boundaries in a large collection", () => {
+  const tracks = Array.from({ length: 10000 }, (_, i) => song(String(i), { title: `Track ${i}` }));
+  const first = { ...tracks[0], id: "other-source", source: "soundcloud" as const, duration: 202 };
+  const groups = groupRecordings([...tracks, first]);
+  expect(groups).toHaveLength(10000);
+  expect(groups[0].map(t => t.id)).toEqual(["0", "other-source"]);
+  expect(groups.at(-1)![0].id).toBe("9999");
+});
 it("backup schema preserves annotations, later list and folders", () => {
   const a = song("a", {
     note: "hello",

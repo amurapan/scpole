@@ -33,7 +33,7 @@ public class PoleCatalogPlugin extends Plugin {
         run(call, () -> new JSObject().put("data", CatalogEngine.resolve(getContext(), call.getString("url"), call.getString("requestId", UUID.randomUUID().toString()))));
     }
     @PluginMethod public void warm(PluginCall call) {
-        run(call, () -> { CatalogEngine.stream(getContext(),call.getString("url")); return new JSObject(); });
+        run(call, () -> { StreamPreloader.warm(getContext(),call.getString("url")); return new JSObject(); });
     }
     @PluginMethod public void prepare(PluginCall call) {
         run(call, () -> new JSObject().put("uri", Uri.fromFile(CatalogEngine.prepare(getContext(), call.getString("url"))).toString()));

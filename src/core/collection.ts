@@ -131,16 +131,26 @@ export function recordingKey(track: Track) {
 /** Conservative grouping: never merge different versions or unknown durations. */
 export function groupRecordings(tracks: Track[]) {
   const groups: Track[][] = [];
+  const candidates = new Map<string, Track[][]>();
   for (const t of tracks) {
-    const g = groups.find(
+    const key = recordingKey(t);
+    const matching = candidates.get(key) || [];
+    const g = matching.find(
       (g) =>
-        recordingKey(g[0]) === recordingKey(t) &&
         t.duration > 0 &&
         g[0].duration > 0 &&
         Math.abs(g[0].duration - t.duration) < 4,
     );
     if (g) g.push(t);
-    else groups.push([t]);
+    else {
+      const group = [t];
+      groups.push(group);
+      // Unknown durations intentionally stay separate and need no lookup.
+      if (t.duration > 0) {
+        matching.push(group);
+        candidates.set(key, matching);
+      }
+    }
   }
   return groups;
 }

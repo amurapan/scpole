@@ -88,7 +88,7 @@ export async function resolveLink(url: string) {
   );
   return trackSchema.parse(data.track);
 }
-export async function streamUrl(track: Track): Promise<string> {
+export async function streamUrl(track: Track, preload = false): Promise<string> {
   if (androidCatalog() && track.source !== "local")
     return nativeQueueUrl(track);
   const connection =
@@ -98,7 +98,7 @@ export async function streamUrl(track: Track): Promise<string> {
     path: string;
   }>(
     track.source === "local" ? "/prepare" : "/stream",
-    { method: "POST", body: JSON.stringify({ track }) },
+    { method: "POST", body: JSON.stringify({ track, preload }) },
     240000,
     connection,
   );
@@ -243,7 +243,7 @@ export async function warmTrack(track: Track) {
     track.source === "spotify" ||
     !navigator.onLine ||
     warming >= 2 ||
-    Date.now() - (warmed.get(track.id) || 0) < 540000
+    Date.now() - (warmed.get(track.id) || 0) < 30000
   )
     return;
   warmed.set(track.id, Date.now());
@@ -252,7 +252,7 @@ export async function warmTrack(track: Track) {
   try {
     if (await db.media.get(track.id)) return;
     if (androidCatalog()) await warmNative(track);
-    else await streamUrl(track);
+    else await (await import("./preload")).prebuffer(track);
   } catch {
     warmed.delete(track.id);
   } finally {

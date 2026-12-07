@@ -31,7 +31,8 @@ public class PoleAudioPlugin extends Plugin {
     private MediaController controller;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String error;
-    private final Runnable ticker = new Runnable() { @Override public void run() { emit(); handler.postDelayed(this, 750); } };
+    private boolean queueChanged = true, visible = true;
+    private final Runnable ticker = new Runnable() { @Override public void run() { if (visible) emit(); handler.postDelayed(this, 750); } };
     @Override public void load() {
         getActivity().runOnUiThread(() -> {
             SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
@@ -41,6 +42,7 @@ public class PoleAudioPlugin extends Plugin {
                     controller = future.get();
                     controller.addListener(new Player.Listener() {
                         @Override public void onEvents(Player player, Player.Events events) {
+                            if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)) queueChanged = true;
                             if (player.getPlaybackState() == Player.STATE_BUFFERING || player.getPlaybackState() == Player.STATE_READY) error = null;
                             emit();
                         }
@@ -49,13 +51,15 @@ public class PoleAudioPlugin extends Plugin {
                             if(item!=null && item.localConfiguration!=null && "pole".equals(item.localConfiguration.uri.getScheme())) CatalogEngine.invalidateStream(item.localConfiguration.uri.getQueryParameter("url"));
                             error = "Не удалось воспроизвести аудио: " + e.getErrorCodeName(); emit(); }
                     });
-                    handler.post(ticker);
+                    handler.removeCallbacks(ticker);
+                    if (visible) handler.post(ticker);
                 } catch (Exception e) { error = "Не удалось подключить системный плеер"; }
             }, ContextCompat.getMainExecutor(getContext()));
         });
     }
-    private JSObject state() {
+    private JSObject state(boolean includeQueue) {
         JSObject result = new JSObject();
+        if (includeQueue) {
         JSArray trackIds = new JSArray();
         if (controller != null) for (int i = 0; i < controller.getMediaItemCount(); i++) trackIds.put(controller.getMediaItemAt(i).mediaId);
         result.put("trackIds", trackIds);
@@ -67,6 +71,7 @@ public class PoleAudioPlugin extends Plugin {
             songs.put(new JSObject().put("id",item.mediaId).put("title",String.valueOf(m.title)).put("artist",String.valueOf(m.artist)).put("genre",m.genre==null?"":m.genre.toString()).put("source",item.mediaId.startsWith("youtube_")?"youtube":item.mediaId.startsWith("soundcloud_")?"soundcloud":"local").put("sourceUrl",url).put("artwork",m.artworkUri==null?"":m.artworkUri.toString()).put("addedAt",now).put("updatedAt",now));
         }
         result.put("tracks",songs);
+        }
         result.put("index", controller == null ? 0 : Math.max(0, controller.getCurrentMediaItemIndex()));
         result.put("position", controller == null ? 0 : Math.max(0, controller.getCurrentPosition()) / 1000.0);
         long duration = controller == null ? 0 : controller.getDuration();
@@ -76,7 +81,9 @@ public class PoleAudioPlugin extends Plugin {
         if (error != null) result.put("error", error);
         return result;
     }
-    private void emit() { if (controller != null) notifyListeners("state", state()); }
+    private void emit() { if (controller != null && visible) { notifyListeners("state", state(queueChanged)); queueChanged = false; } }
+    @Override protected void handleOnPause() { visible = false; handler.removeCallbacks(ticker); }
+    @Override protected void handleOnResume() { visible = true; queueChanged = true; handler.removeCallbacks(ticker); handler.post(ticker); }
     private interface Action { void run() throws Exception; }
     private void execute(PluginCall call, Action action) {
         getActivity().runOnUiThread(() -> {
@@ -90,6 +97,8 @@ public class PoleAudioPlugin extends Plugin {
     @PluginMethod public void setQueue(PluginCall call) { execute(call, () -> {
         JSArray tracks = call.getArray("tracks");
         if (tracks == null || tracks.length() == 0) throw new IllegalArgumentException("Очередь пуста");
+        try { String selected = tracks.getJSONObject(Math.max(0, Math.min(tracks.length()-1, call.getInt("index", 0)))).getString("url"); StreamPreloader.prioritize(Uri.parse(selected).getQueryParameter("url")); } catch (Exception ignored) {}
+        PlaybackTrace.begin(tracks.getJSONObject(Math.max(0, Math.min(tracks.length()-1, call.getInt("index", 0)))).getString("id"), call.getLong("requestedAt", System.currentTimeMillis()));
         List<MediaItem> items = new ArrayList<>();
         for (int i = 0; i < tracks.length(); i++) {
             JSONObject track = tracks.getJSONObject(i);
@@ -137,9 +146,10 @@ public class PoleAudioPlugin extends Plugin {
         PlaybackService.scheduleSleep(seconds<0 ? -1 : (long)(Math.max(0, seconds) * 1000));
     }); }
     @PluginMethod public void getState(PluginCall call) { getActivity().runOnUiThread(() -> {
-        if (future == null) { call.resolve(state()); return; }
-        future.addListener(() -> { try { controller = future.get(); call.resolve(state()); } catch (Exception e) { call.reject("Системный плеер недоступен"); } }, ContextCompat.getMainExecutor(getContext()));
+        if (future == null) { call.resolve(state(true)); return; }
+        future.addListener(() -> { try { controller = future.get(); call.resolve(state(true)); } catch (Exception e) { call.reject("Системный плеер недоступен"); } }, ContextCompat.getMainExecutor(getContext()));
     }); }
+    @PluginMethod public void getPlaybackTimings(PluginCall call) { call.resolve(new JSObject().put("samples", PlaybackTrace.read())); }
     @PluginMethod public void getListening(PluginCall call) {
         try { call.resolve(new JSObject().put("records", ListeningStats.read(getContext()))); }
         catch (Exception error) { call.reject("Не удалось прочитать статистику"); }

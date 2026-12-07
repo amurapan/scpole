@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect } from "@playwright/test";
 test("later list, annotations and bookmarks survive navigation and reload", async ({
   page,
@@ -28,10 +29,7 @@ test("later list, annotations and bookmarks survive navigation and reload", asyn
     dialog.getByRole("button", { name: /Remember this/ }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await page
-    .locator(".library-shortcuts")
-    .getByRole("button", { name: /Моя коллекция/ })
-    .click();
+  await libraryAction(page, "Моя коллекция");
   await expect(page.locator(".collection-lab")).toContainText("Field");
   await page.reload();
   await page
@@ -40,10 +38,7 @@ test("later list, annotations and bookmarks survive navigation and reload", asyn
     .filter({ visible: true })
     .first()
     .click();
-  await page
-    .locator(".library-shortcuts")
-    .getByRole("button", { name: /Моя коллекция/ })
-    .click();
+  await libraryAction(page, "Моя коллекция");
   await expect(
     page.getByRole("button", { name: "#night", exact: true }),
   ).toBeVisible();
@@ -89,7 +84,7 @@ test("device handoff is distinct from guest queue; travel mode has accessible co
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /^Открытия/ }).click();
+  await openDiscover(page);
   await page
     .getByRole("button", { name: "Режим поездки", exact: true })
     .click();
@@ -100,6 +95,7 @@ test("device handoff is distinct from guest queue; travel mode has accessible co
     page.getByRole("heading", { name: "Доступно без интернета" }),
   ).toBeVisible();
   await page
+    .locator(".topbar-actions,.sidebar-bottom")
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
@@ -149,7 +145,11 @@ test("a short discovery preview stops even when autoplay and repeat are enabled"
   };
   let searches = 0;
   await page.route("**/api/search?*", (route) => {
-    searches++;
+    if (
+      new URL(route.request().url()).searchParams.get("q") !==
+      "indie alternative music"
+    )
+      searches++;
     return route.fulfill({
       json: {
         tracks:
@@ -167,7 +167,7 @@ test("a short discovery preview stops even when autoplay and repeat are enabled"
     route.fulfill({ body: wav, contentType: "audio/wav" }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: /^Открытия/ }).click();
+  await openDiscover(page);
   await page.getByRole("button", { name: "Найти музыку", exact: true }).click();
   await page
     .getByRole("button", { name: "Фрагмент · 20 секунд", exact: true })

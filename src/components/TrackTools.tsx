@@ -4,7 +4,7 @@ import { db } from "../core/db";
 import { updateCollection } from "../core/journey";
 import { radioTracks, alternativeTracks, useTaste } from "../core/radio";
 import { recordingVersion } from "../core/collection";
-import { currentTrack, playQueue, seek, usePlayer } from "../core/player";
+import { playQueue, seek, usePlayer } from "../core/player";
 import type { Track } from "../core/model";
 import { formatTime, sourceNames } from "../core/model";
 import { task, notify } from "../core/ui";
@@ -28,7 +28,7 @@ export function TrackTools({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const taste = useTaste(),
-    player = usePlayer();
+    activeId = usePlayer((s) => s.queue[s.index]?.id);
   useEffect(() => {
     if (stored) {
       setNote(stored.note || "");
@@ -122,9 +122,7 @@ export function TrackTools({
         onChange={(e) => setLabel(e.target.value)}
       />
       <button
-        disabled={
-          currentTrack()?.id !== t.id || (t.bookmarks?.length || 0) >= 200
-        }
+        disabled={activeId !== t.id || (t.bookmarks?.length || 0) >= 200}
         onClick={() =>
           task(() =>
             updateCollection(t, {
@@ -132,7 +130,7 @@ export function TrackTools({
                 ...(t.bookmarks || []),
                 {
                   id: crypto.randomUUID(),
-                  position: player.position,
+                  position: usePlayer.getState().position,
                   text: label,
                 },
               ],
@@ -140,14 +138,14 @@ export function TrackTools({
           )
         }
       >
-        {tr("Запомнить этот момент")} · {formatTime(player.position)}
+        {tr("Запомнить этот момент")} · <BookmarkClock />
       </button>
       {(t.bookmarks || []).map((b) => (
         <div className="button-row" key={b.id}>
           <button
             onClick={() =>
               task(async () => {
-                if (currentTrack()?.id !== t.id) await playQueue([t]);
+                if (activeId !== t.id) await playQueue([t]);
                 seek(b.position);
               })
             }
@@ -216,4 +214,9 @@ export function TrackTools({
       )}
     </Modal>
   );
+}
+
+function BookmarkClock() {
+  const seconds = usePlayer((s) => Math.floor(s.position));
+  return <>{formatTime(seconds)}</>;
 }

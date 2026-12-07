@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 /** Fast public metadata search. No login, audio extraction or user API keys. */
 final class CatalogSearch {
     private static final ConcurrentHashMap<String, HttpURLConnection> connections = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, JSONObject> audioMetadata = new ConcurrentHashMap<>();
     private static volatile String clientId;
     private static volatile long clientAt;
     static void cancel(String id) { HttpURLConnection c = connections.remove(id); if (c != null) c.disconnect(); }
@@ -85,10 +86,37 @@ final class CatalogSearch {
                 JSONArray tracks = new JSONObject(read("https://api-v2.soundcloud.com/search/tracks?q=" + q + "&client_id=" + client + "&limit=12&offset=0", id, deadline)).getJSONArray("collection");
                 for (int i = 0; i < tracks.length(); i++) {
                     JSONObject v = tracks.getJSONObject(i), user = v.optJSONObject("user");
+                    if (audioMetadata.size() > 100) audioMetadata.clear();
+                    audioMetadata.put(v.optString("permalink_url"), v);
                     entries.put(new JSONObject().put("id",v.optString("id")).put("title",v.optString("title")).put("uploader",user == null ? "" : user.optString("username")).put("webpage_url",v.optString("permalink_url")).put("thumbnail",v.isNull("artwork_url") ? (user == null ? "" : user.optString("avatar_url")) : v.optString("artwork_url")).put("duration",v.optDouble("duration",0)/1000).put("genre",v.optString("genre")));
                 }
             } catch (Exception error) { clientId = null; throw error; }
         }
         return new JSONObject().put("entries", entries).toString();
     }
+    static CatalogEngine.StreamInfo soundcloudStream(String url, String id) throws Exception {
+        JSONObject track = audioMetadata.get(url);
+        String client = clientId;
+        if (track == null || client == null || !"ALLOW".equals(track.optString("policy"))) throw new IOException("Use extractor");
+        JSONArray formats = track.getJSONObject("media").getJSONArray("transcodings");
+        JSONObject chosen = null;
+        for (int i = 0; i < formats.length(); i++) {
+            JSONObject f = formats.getJSONObject(i), format = f.getJSONObject("format");
+            String type = format.optString("mime_type");
+            if (f.optBoolean("snipped") || !(type.equals("audio/mpeg") || type.equals("audio/mpegurl") || type.startsWith("audio/mp4"))) continue;
+            String endpoint = f.optString("url");
+            if (!endpoint.startsWith("https://api-v2.soundcloud.com/media/")) continue;
+            if (chosen == null) chosen = f;
+            if ("progressive".equals(format.optString("protocol"))) { chosen = f; break; }
+        }
+        if (chosen == null) throw new IOException("Use extractor");
+        String endpoint = chosen.getString("url") + "?client_id=" + client + "&track_authorization=" + URLEncoder.encode(track.optString("track_authorization"), "UTF-8");
+        String audio = new JSONObject(read(endpoint, id, SystemClock.elapsedRealtime() + 5000)).getString("url");
+        android.net.Uri uri = android.net.Uri.parse(audio);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || !(uri.getHost().endsWith(".sndcdn.com") || uri.getHost().equals("playback.media-streaming.soundcloud.cloud"))) throw new IOException("Unexpected audio host");
+        String mime = "hls".equals(chosen.getJSONObject("format").optString("protocol")) ? "application/x-mpegURL" : "audio/mpeg";
+        JSONObject info = new JSONObject().put("title",track.optString("title")).put("uploader",track.getJSONObject("user").optString("username")).put("webpage_url",url).put("duration",track.optDouble("duration")/1000).put("thumbnail",track.optString("artwork_url"));
+        return new CatalogEngine.StreamInfo(audio, mime, java.util.Collections.emptyMap(), info.toString());
+    }
+
 }

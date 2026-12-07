@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect, type Page } from "@playwright/test";
 const url = "http://127.0.0.1:47839",
   token = "pole-test-key-with-at-least-24-characters";
@@ -25,6 +26,7 @@ async function connected(page: Page, desktop = false) {
 }
 async function devices(page: Page) {
   await page
+    .locator(".topbar-actions,.sidebar-bottom")
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
@@ -38,14 +40,12 @@ test("guest proposals and votes reach host, then approval moves a track into pla
   await page.evaluate(async () => {
     // @ts-expect-error Vite integration module.
     const s = await import("/src/core/settings.ts");
-    s.useSettings
-      .getState()
-      .set({
-        serverUrl: "http://127.0.0.1:1",
-        token: "optional-sync-server-unavailable",
-      });
+    s.useSettings.getState().set({
+      serverUrl: "http://127.0.0.1:1",
+      token: "optional-sync-server-unavailable",
+    });
   });
-  await page.getByRole("button", { name: /^Слушаем вместе/ }).click();
+  await libraryAction(page, "Слушаем вместе");
   const creating = page.waitForResponse(
     (r) => r.url().endsWith("/api/rooms") && r.request().method() === "POST",
   );
@@ -63,7 +63,7 @@ test("guest proposals and votes reach host, then approval moves a track into pla
   const guest = await context.newPage();
   try {
     await guest.goto("/");
-    await guest.getByRole("button", { name: /^Слушаем вместе/ }).click();
+    await libraryAction(guest, "Слушаем вместе");
     await guest
       .getByLabel("Приглашение", { exact: true })
       .fill(JSON.stringify({ url, room: room.id, secret: room.secret }));
@@ -105,13 +105,15 @@ test("guest proposals and votes reach host, then approval moves a track into pla
       .getByRole("button", { name: "В очередь", exact: true })
       .click();
     await expect(page.locator(".room-request")).toHaveCount(0);
-    expect(
-      await page.evaluate(() =>
-        JSON.parse(localStorage.getItem("pole-queue") || "{}").queue.some(
-          (t: { title: string }) => t.title === "Room fixture",
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (
+            JSON.parse(localStorage.getItem("pole-queue") || "{}").queue || []
+          ).some((t: { title: string }) => t.title === "Room fixture"),
         ),
-      ),
-    ).toBe(true);
+      )
+      .toBe(true);
     await page
       .getByRole("button", { name: "Закрыть комнату", exact: true })
       .click();

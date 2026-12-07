@@ -707,5 +707,12 @@
   "Лимит заявок достигнут": "Limite ordini raggiunto",
   "Трек уже в очереди": "La traccia è già in coda",
   "Голосование недоступно": "La votazione non è disponibile",
-  "Заявка не найдена": "Applicazione non trovata"
+  "Заявка не найдена": "Applicazione non trovata",
+  "Для тебя": "Per te",
+  "Добавить по ссылке": "Aggiungi tramite link",
+  "Ещё": "Altro",
+  "Передать воспроизведение": "Trasferisci riproduzione",
+  "Продолжить слушать": "Continua ad ascoltare",
+  "Загрузки": "Download",
+  "Дополнительно": "Avanzate"
 }

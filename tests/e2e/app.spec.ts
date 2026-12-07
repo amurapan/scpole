@@ -1,3 +1,4 @@
+import { navigate, libraryAction, openDiscover, like } from "./navigation";
 import { test, expect } from "@playwright/test";
 import path from "node:path";
 const audio = path.resolve("tests/fixtures/Field.wav");
@@ -8,7 +9,7 @@ test("local music: import, deduplicate, play, seek, like, playlist and reload", 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "На твоей волне." }),
+    page.getByRole("heading", { name: "Главная", exact: true }),
   ).toBeVisible();
   await page.getByLabel("Импорт аудиофайлов").setInputFiles(audio);
   await expect(
@@ -33,10 +34,14 @@ test("local music: import, deduplicate, play, seek, like, playlist and reload", 
   await expect(
     page.getByRole("button", { name: "Воспроизвести", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Добавить в любимые: Field" }).click();
+  await like(page, "Field");
+  await page.getByRole("button", { name: "Действия: Field" }).click();
   await expect(
-    page.getByRole("button", { name: "Убрать из любимых: Field" }),
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Убрать из любимых", exact: true }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Действия: Field" }).click();
   await page
     .getByRole("button", { name: "Добавить в плейлист", exact: true })
@@ -76,16 +81,19 @@ test("responsive layout, dialog keyboard and theme", async ({ page }, info) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  const add = page.getByRole("button", { name: "Добавить", exact: true });
-  await add.click();
+  await libraryAction(page, "Добавить по ссылке");
   await expect(
     page.getByRole("dialog", { name: "Добавить музыку" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
+    .locator(".topbar-actions,.sidebar-bottom")
     .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
+    .click();
+  await page
+    .getByRole("tab", { name: "Оформление и язык", exact: true })
     .click();
   await page.getByLabel("Светлая тема").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -101,7 +109,7 @@ test("invalid source link gives useful error without adding a track", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await libraryAction(page, "Добавить по ссылке");
   await page
     .getByLabel("YouTube или SoundCloud", { exact: true })
     .fill("https://example.com/music");

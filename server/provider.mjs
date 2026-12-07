@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, rename, rm, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { publicSearch } from "./catalog-search.mjs";
+import { publicSearch, publicSoundcloudStream } from "./catalog-search.mjs";
 export function canonicalUrl(input) {
   let u;
   try {
@@ -53,9 +53,10 @@ export function canonicalUrl(input) {
 export function run(
   command,
   args,
-  { timeout = 90000, maxBytes = 8 * 1024 * 1024 } = {},
+  { timeout = 90000, maxBytes = 8 * 1024 * 1024, signal } = {},
 ) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error("Preparation cancelled"));
     const child = spawn(command, args, {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -72,12 +73,18 @@ export function run(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       err ? reject(err) : resolve(result);
     };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
       finish(new Error("Источник не ответил вовремя. Попробуй другой трек."));
     }, timeout);
+    const cancel = () => {
+      child.kill("SIGKILL");
+      finish(new Error("Preparation cancelled"));
+    };
+    signal?.addEventListener("abort", cancel, { once: true });
     child.stdout.on("data", (b) => {
       out += b.toString();
       if (out.length > maxBytes) {
@@ -256,25 +263,45 @@ export async function capabilities() {
 
 const streams = new Map();
 const streamRequests = new Map();
-export async function stream(track) {
+const speculative = new Map();
+export async function stream(track, { background = false } = {}) {
   const ref = canonicalUrl(track.sourceUrl);
   if (ref.id !== track.id || ref.source !== track.source)
     throw Error("Некорректный источник");
+  if (!background) {
+    for (const [id, controller] of speculative)
+      if (id !== ref.id) controller.abort();
+    speculative.clear();
+  }
   const cached = streams.get(ref.id);
   if (cached?.expires > Date.now()) return cached;
   if (streamRequests.has(ref.id)) return streamRequests.get(ref.id);
+  const controller = new AbortController();
+  if (background) speculative.set(ref.id, controller);
   const work = (async () => {
-    const info = JSON.parse(
-      await run(executable(), [
-        ...baseArgs(),
-        "--skip-download",
-        "-f",
-        "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best",
-        "--dump-single-json",
-        "--",
-        ref.url,
-      ]),
-    );
+    let fast;
+    if (ref.source === "soundcloud") {
+      try {
+        fast = await publicSoundcloudStream(ref.url, controller.signal);
+      } catch {}
+    }
+    const info =
+      fast ||
+      JSON.parse(
+        await run(
+          executable(),
+          [
+            ...baseArgs(),
+            "--skip-download",
+            "-f",
+            "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best",
+            "--dump-single-json",
+            "--",
+            ref.url,
+          ],
+          { signal: controller.signal },
+        ),
+      );
     if (!info.url?.startsWith("https://"))
       throw Error("Источник не предоставил защищённый аудиопоток");
     const value = {
@@ -286,7 +313,10 @@ export async function stream(track) {
     if (streams.size > 100) streams.delete(streams.keys().next().value);
     streams.set(ref.id, value);
     return value;
-  })().finally(() => streamRequests.delete(ref.id));
+  })().finally(() => {
+    streamRequests.delete(ref.id);
+    speculative.delete(ref.id);
+  });
   streamRequests.set(ref.id, work);
   return work;
 }
