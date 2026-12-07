@@ -1,4 +1,14 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+const RowContents = memo(function RowContents({
+  index,
+  render,
+}: {
+  index: number;
+  render: (index: number) => ReactNode;
+}) {
+  return render(index);
+});
 
 /** One scroll surface for the page; only long lists are windowed. */
 export function VirtualRows({
@@ -123,7 +133,7 @@ export function VirtualRows({
               }
             }}
           >
-            {render(i)}
+            <RowContents index={i} render={render} />
           </div>
         ))}
     </div>

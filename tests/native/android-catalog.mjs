@@ -214,7 +214,7 @@ try {
     .sort((a, b) => a.seconds - b.seconds)[0];
   if (!shortest) throw Error("Live search returned no short test track");
   await page
-    .locator('.track-table button[aria-label^="Воспроизвести "]')
+    .locator(".track-table .track-info")
     .nth(shortest.index)
     .click();
   await expect
