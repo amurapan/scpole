@@ -1,10 +1,17 @@
 name: Build applications
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Application to build
+        type: choice
+        default: all
+        options: [all, android, desktop]
 permissions:
   contents: read
 jobs:
   desktop:
+    if: inputs.target != 'android'
     strategy:
       matrix:
         include:
@@ -40,6 +47,7 @@ jobs:
             release/*.tar.gz
             release/*.zip
   android:
+    if: inputs.target != 'desktop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +60,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm ci
       - run: npm run native:sync

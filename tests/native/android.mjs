@@ -82,7 +82,7 @@ try {
   }
 
   await expect(
-    page.getByRole("heading", { name: "На твоей волне." }),
+    page.getByRole("heading", { name: "Главная", exact: true }),
   ).toBeVisible({ timeout: 30000 });
   await page.evaluate(
     ({ a, b }) => {
