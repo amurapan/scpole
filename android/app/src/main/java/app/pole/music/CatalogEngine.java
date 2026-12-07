@@ -23,6 +23,9 @@ final class CatalogEngine {
     private static final java.util.Set<String> cancelled = ConcurrentHashMap.newKeySet();
     private static final ConcurrentHashMap<String, Object> locks = new ConcurrentHashMap<>();
     private static boolean initialized;
+    private static final class Cancelled extends IOException {
+        Cancelled() { super("Запрос отменён или источник не ответил вовремя"); }
+    }
     static synchronized void init(Context context) throws Exception {
         if (initialized) return;
         // Library initialization only copies yt-dlp on first install. Replace it
@@ -77,7 +80,7 @@ final class CatalogEngine {
     private static String execute(Context context, YoutubeDLRequest request, String id, int seconds) throws Exception {
         if (id == null || !id.matches("[A-Za-z0-9-]{1,64}")) throw new IOException("Некорректный идентификатор запроса");
         init(context);
-        if (cancelled.contains(id)) throw new IOException("Поиск отменён");
+        if (cancelled.contains(id)) throw new Cancelled();
         Thread worker = Thread.currentThread();
         var timeout = timers.schedule(() -> {
             cancel(id);
@@ -85,11 +88,11 @@ final class CatalogEngine {
         }, seconds, TimeUnit.SECONDS);
         try {
             String result = YoutubeDL.getInstance().execute(request, id, false, null).getOut();
-            if (cancelled.contains(id)) throw new IOException("Запрос отменён или источник не ответил вовремя");
+            if (cancelled.contains(id)) throw new Cancelled();
             return result;
         } catch (Exception error) {
             String message = error.getMessage() == null ? "" : error.getMessage();
-            if (cancelled.contains(id)) throw new IOException("Запрос отменён или источник не ответил вовремя");
+            if (cancelled.contains(id)) throw new Cancelled();
             if (message.contains("Sign in") || message.contains("bot")) throw new IOException("YouTube запросил подтверждение доступа. Попробуй другой трек или SoundCloud.");
             if (message.contains("not available") || message.contains("Private")) throw new IOException("Трек недоступен или приватный");
             android.util.Log.w("PoleCatalog", "Provider failed", error);
@@ -159,11 +162,28 @@ final class CatalogEngine {
             StreamInfo cached = streams.get(url);
             if (cached != null && cached.expires > System.currentTimeMillis()) return cached;
             if (url.startsWith("https://soundcloud.com/")) { try { StreamInfo fast = CatalogSearch.soundcloudStream(url, id); streams.put(url, fast); return fast; } catch (Exception ignored) { if (isCancelled(id)) throw new IOException("Cancelled"); } }
-            YoutubeDLRequest request = request(url);
-            request.addOption("--skip-download");
-            request.addOption("-f", "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best");
-            request.addOption("--dump-single-json");
-            String metadata = execute(context, request, id, 90);
+            String metadata = null;
+            if (url.startsWith("https://www.youtube.com/")) {
+                // Public HLS can be provided without evaluating the player JS
+                // needed by other formats. Keep the ordinary extractor as a
+                // fallback when an audio-only HLS rendition is unavailable.
+                YoutubeDLRequest hls = request(url);
+                hls.addOption("--extractor-args", "youtube:player_skip=js;skip=dash");
+                hls.addOption("--skip-download");
+                hls.addOption("-f", "bestaudio[protocol^=m3u8]");
+                hls.addOption("--dump-single-json");
+                try { metadata = execute(context, hls, id, 90); }
+                catch (IOException error) {
+                    if (error instanceof Cancelled || error.getMessage().contains("подтверждение доступа") || error.getMessage().contains("недоступен или приватный")) throw error;
+                }
+            }
+            if (metadata == null) {
+                YoutubeDLRequest request = request(url);
+                request.addOption("--skip-download");
+                request.addOption("-f", "bestaudio[protocol^=m3u8]/bestaudio[protocol=https]/bestaudio/best");
+                request.addOption("--dump-single-json");
+                metadata = execute(context, request, id, 90);
+            }
             org.json.JSONObject info = new org.json.JSONObject(metadata);
             String audio = info.optString("url");
             if (!audio.startsWith("https://")) throw new IOException("Источник не предоставил защищённый аудиопоток");

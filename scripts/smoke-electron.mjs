@@ -38,7 +38,8 @@ try {
     page.getByRole("button", { name: "Пауза", exact: true }),
   ).toBeVisible();
   await page
-    .locator(".sidebar-bottom").getByRole("button", { name: "Настройки", exact: true })
+    .locator(".sidebar-bottom")
+    .getByRole("button", { name: "Настройки", exact: true })
     .filter({ visible: true })
     .click();
   await page.getByRole("tab", { name: "Устройства", exact: true }).click();
@@ -53,9 +54,14 @@ try {
     timeout: 30000,
   });
   if (process.env.POLE_LIVE_STREAM_TEST === "1") {
-    await page.locator(".main-nav").getByRole("button", { name: "Моя музыка", exact: true }).click();
+    await page
+      .locator(".main-nav")
+      .getByRole("button", { name: "Моя музыка", exact: true })
+      .click();
     await page.locator(".library-more summary").click();
-    await page.getByRole("button", { name: "Добавить по ссылке", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Добавить по ссылке", exact: true })
+      .click();
     await page
       .getByLabel("YouTube или SoundCloud", { exact: true })
       .fill("https://www.youtube.com/watch?v=BB49x_uMlGA");
@@ -84,8 +90,47 @@ try {
     await page.getByRole("button", { name: "Пауза", exact: true }).click();
     console.log("Packaged Linux: real YouTube HLS playback and seek passed.");
     await page
-      .locator(".sidebar-bottom").getByRole("button", { name: "Настройки", exact: true })
+      .locator(".sidebar-bottom")
+      .getByRole("button", { name: "Настройки", exact: true })
       .filter({ visible: true })
+      .click();
+    await page.getByRole("tab", { name: "Устройства", exact: true }).click();
+    await page
+      .getByText("Настроить синхронизацию библиотеки", { exact: true })
+      .click();
+  }
+  if (process.env.POLE_LIVE_SOUNDCLOUD_TEST === "1") {
+    await page
+      .locator(".main-nav")
+      .getByRole("button", { name: "Поиск", exact: true })
+      .click();
+    await page.getByRole("button", { name: "SoundCloud", exact: true }).click();
+    await page.getByLabel("Поиск музыки").fill("lofi chill instrumental");
+    await page.getByLabel("Поиск музыки").press("Enter");
+    await expect(page.locator(".results-meta")).toContainText("Найдено", {
+      timeout: 90000,
+    });
+    await page.locator(".track-row .track-info").first().click();
+    await expect
+      .poll(
+        async () =>
+          Number(await page.getByLabel("Позиция воспроизведения").inputValue()),
+        { timeout: 90000 },
+      )
+      .toBeGreaterThan(0.5);
+    await page.getByLabel("Позиция воспроизведения").fill("10");
+    await expect
+      .poll(
+        async () =>
+          Number(await page.getByLabel("Позиция воспроизведения").inputValue()),
+        { timeout: 30000 },
+      )
+      .toBeGreaterThan(10.5);
+    await page.getByRole("button", { name: "Пауза", exact: true }).click();
+    console.log("Packaged desktop: real SoundCloud playback and seek passed.");
+    await page
+      .locator(".sidebar-bottom")
+      .getByRole("button", { name: "Настройки", exact: true })
       .click();
     await page.getByRole("tab", { name: "Устройства", exact: true }).click();
     await page
