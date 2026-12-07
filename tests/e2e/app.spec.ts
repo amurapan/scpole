@@ -30,6 +30,12 @@ test("local music: import, deduplicate, play, seek, like, playlist and reload", 
   ).toBeVisible();
   await page.waitForTimeout(1200);
   await expect(page.getByLabel("Позиция воспроизведения")).not.toHaveValue("0");
+  await page.getByLabel("Позиция воспроизведения").fill("0.2");
+  await expect
+    .poll(async () =>
+      Number(await page.getByLabel("Позиция воспроизведения").inputValue()),
+    )
+    .toBeGreaterThan(0.5);
   await page.getByRole("button", { name: "Пауза", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Воспроизвести", exact: true }),

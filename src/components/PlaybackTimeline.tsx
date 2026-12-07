@@ -6,6 +6,8 @@ import { tr } from "../core/i18n";
 export function PlaybackTimeline() {
   const input = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const dragging = useRef(false);
+  const pending = useRef<number | null>(null);
   const duration = usePlayer((s) => s.duration);
   const hasTrack = usePlayer((s) => !!s.queue[s.index]);
   useEffect(() => {
@@ -16,12 +18,14 @@ export function PlaybackTimeline() {
     const draw = () => {
       frame = 0;
       const advancing = snapshot.playing && !snapshot.busy;
-      const position = Math.min(
+      const actual = Math.min(
         snapshot.duration || Infinity,
         snapshot.position +
           (advancing ? Math.min(1, (performance.now() - stamp) / 1000) : 0),
       );
-      if (input.current && document.activeElement !== input.current) {
+      const position =
+        dragging.current && pending.current !== null ? pending.current : actual;
+      if (input.current && !dragging.current) {
         input.current.value = String(position);
         input.current.style.setProperty(
           "--progress",
@@ -50,12 +54,26 @@ export function PlaybackTimeline() {
       visible = !document.hidden;
       update();
     };
+    const finishDrag = (event: Event) => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      const target = pending.current;
+      pending.current = null;
+      if (event.type === "pointerup" && target !== null) seek(target);
+      update();
+    };
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+    window.addEventListener("blur", finishDrag);
     document.addEventListener("visibilitychange", visibility);
     update();
     return () => {
       unsubscribe();
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
+      window.removeEventListener("blur", finishDrag);
     };
   }, []);
   return (
@@ -70,12 +88,17 @@ export function PlaybackTimeline() {
         step="0.1"
         defaultValue={Math.min(usePlayer.getState().position, duration || 1)}
         disabled={!hasTrack || !duration}
+        onPointerDown={() => {
+          dragging.current = true;
+          pending.current = null;
+        }}
         onChange={(e) => {
           e.currentTarget.style.setProperty(
             "--progress",
             `${duration ? (Number(e.target.value) / duration) * 100 : 0}%`,
           );
-          seek(Number(e.target.value));
+          if (dragging.current) pending.current = Number(e.target.value);
+          else seek(Number(e.target.value));
         }}
       />
       <span>{formatTime(duration)}</span>
