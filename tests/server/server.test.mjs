@@ -204,3 +204,65 @@ it("streaming creates a signed ticket without preparing a complete file", async 
   const { readdir } = await import("node:fs/promises");
   expect(await readdir(join(dir, "media"))).toEqual([]);
 });
+
+describe("rooms and personal playback transfer", () => {
+  it("guest can search/request/vote but cannot read personal library or transfer queue", async () => {
+    const room = await (await post("/api/rooms", { name: "Friends" })).json();
+    const guest = { secret: room.secret, guest: "guest-12345678" };
+    const call = (action, body = {}) =>
+      post(
+        `/api/rooms/${room.id}/guest/${action}`,
+        { ...guest, ...body },
+        { Authorization: "" },
+      );
+    const found = await call("search", { query: "music", source: "youtube" });
+    expect(found.status).toBe(200);
+    expect((await found.json()).tracks[0].id).toBe(remote.id);
+    const added = await call("add", { track: remote });
+    expect(added.status).toBe(200);
+    const item = (await added.json()).queue[0];
+    const voted = await call("vote", { item: item.id });
+    expect((await voted.json()).queue[0].votes).toBe(1);
+    expect(
+      (
+        await fetch(base + "/api/library", {
+          headers: { Authorization: "Bearer " + room.secret },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(base + "/api/handoff", {
+          headers: { Authorization: "Bearer " + room.secret },
+        })
+      ).status,
+    ).toBe(401);
+    expect((await call("add", { track: local })).status).toBe(400);
+  });
+  it("handoff validates the queue and remains until the receiver acknowledges it", async () => {
+    const offer = { queue: [remote], index: 0, position: 27 };
+    const sent = await fetch(base + "/api/handoff", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(offer),
+    });
+    expect(sent.status).toBe(200);
+    const { id } = await sent.json();
+    const read = await (await fetch(base + "/api/handoff", { headers })).json();
+    expect(read.offer.position).toBe(27);
+    await fetch(base + "/api/handoff/wrong-id", { method: "DELETE", headers });
+    expect(
+      (await (await fetch(base + "/api/handoff", { headers })).json()).offer.id,
+    ).toBe(id);
+    await fetch(base + "/api/handoff/" + id, { method: "DELETE", headers });
+    expect(
+      (await (await fetch(base + "/api/handoff", { headers })).json()).offer,
+    ).toBeNull();
+    const bad = await fetch(base + "/api/handoff", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ ...offer, index: 3 }),
+    });
+    expect(bad.status).toBe(400);
+  });
+});

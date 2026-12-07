@@ -10,6 +10,13 @@ export interface Settings {
   repeat: "off" | "all" | "one";
   eq: number[];
   eqEnabled: boolean;
+  normalize: boolean;
+  crossfade: number;
+  sleepEnd: boolean;
+  eqProfiles: Record<
+    string,
+    { eq: number[]; eqEnabled: boolean; normalize: boolean }
+  >;
   theme: "dark" | "light";
   colorTheme: "system" | "lavender" | "mint" | "peach";
   lastSync: number;
@@ -29,6 +36,10 @@ export const useSettings = create<Settings>()(
       repeat: "off",
       eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       eqEnabled: false,
+      normalize: false,
+      crossfade: 0,
+      sleepEnd: false,
+      eqProfiles: {},
       theme: "dark",
       colorTheme: "system",
       lastSync: 0,

@@ -22,6 +22,10 @@ export const trackSchema = z.object({
   artwork: z.string().max(350000).optional(),
   genre: z.string().max(200).default(""),
   liked: z.boolean().default(false),
+  listenLater: z.boolean().optional(),
+  tags: z.array(z.string().max(80)).max(40).optional(),
+  note: z.string().max(5000).optional(),
+  bookmarks: z.array(z.object({id:z.string().max(80),position:z.number().finite().nonnegative(),text:z.string().max(500)})).max(200).optional(),
   addedAt: z.number().finite(),
   updatedAt: z.number().finite(),
   deleted: z.boolean().default(false),
@@ -30,6 +34,7 @@ export const playlistSchema = z.object({
   id: z.string().min(1).max(160),
   name: z.string().min(1).max(100),
   description: z.string().max(1000).default(""),
+  folder: z.string().max(80).optional(),
   trackIds: z.array(z.string().max(160)).max(50000),
   external: z
     .object({
@@ -62,6 +67,7 @@ export interface HistoryItem {
   id?: number;
   trackId: string;
   playedAt: number;
+  track?: Track;
 }
 export const sourceNames: Record<Source, string> = {
   get local() {

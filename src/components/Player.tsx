@@ -1,3 +1,4 @@
+import { TrackTools } from "./TrackTools";
 import { localizeError, tr } from "../core/i18n";
 import {
   Play,
@@ -23,7 +24,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   usePlayer,
   togglePlay,
@@ -45,6 +46,7 @@ import { formatTime } from "../core/model";
 import { task } from "../core/ui";
 import { Cover } from "./common";
 export function Player({ onEqualizer }: { onEqualizer: () => void }) {
+  const [alternatives,setAlternatives]=useState(false);
   const s = usePlayer();
   const prefs = useSettings();
   const track = s.queue[s.index];
@@ -252,9 +254,11 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
           </button>
         </div>
       </footer>
+      {alternatives && track && <TrackTools track={track} onClose={()=>setAlternatives(false)}/>}
       {s.error && (
         <div className="player-error" role="alert">
           <span>{localizeError(s.error)}</span>
+          <button onClick={()=>setAlternatives(true)}>{tr("Найти другую запись")}</button>
           <button onClick={() => task(() => jumpTo(s.index))}>
             <RotateCw size={15} />
             {tr("Повторить")}
@@ -423,7 +427,8 @@ export function Player({ onEqualizer }: { onEqualizer: () => void }) {
                   <SlidersHorizontal />
                 </button>
               </div>
-              {s.error && (
+              {alternatives && track && <TrackTools track={track} onClose={()=>setAlternatives(false)}/>}
+      {s.error && (
                 <p className="error-text">{localizeError(s.error)}</p>
               )}
               {s.queue[s.index + 1] && (

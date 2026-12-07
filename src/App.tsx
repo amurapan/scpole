@@ -1,3 +1,11 @@
+import { ListeningRoom } from "./components/ListeningRoom";
+import { ExploreLab } from "./components/ExploreLab";
+import { Recognize } from "./components/Recognize";
+import { recognitionNative } from "./core/recognition";
+import { Capacitor } from "@capacitor/core";
+import { App as NativeApp } from "@capacitor/app";
+import { CollectionLab } from "./components/CollectionLab";
+import { queryCollection } from "./core/collection";
 import { localizeError, tr } from "./core/i18n";
 import { useLocale, getLocale } from "./core/i18n";
 import { PlaylistImport } from "./components/PlaylistImport";
@@ -76,6 +84,9 @@ import { PersonalMixes } from "./components/PersonalMixes";
 import { useAutoSync } from "./core/auto-sync";
 import { Settings, Equalizer } from "./components/Settings";
 type View =
+  | "room"
+  | "explore"
+  | "collection"
   | "home"
   | "search"
   | "library"
@@ -113,6 +124,32 @@ type Dialog =
   | null;
 export default function App() {
   useLocale();
+  const [playlistFolder, setPlaylistFolder] = useState<string | null>(null);
+  const [recognizing, setRecognizing] = useState(false);
+  const [recognizeFromTile, setRecognizeFromTile] = useState(0);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const openRecognition = () => {
+      setRecognizeFromTile((value) => value + 1);
+      setRecognizing(true);
+    };
+    const tile = recognitionNative.addListener("recognize", openRecognition);
+    const check = () =>
+      recognitionNative
+        .launchAction()
+        .then((r) => {
+          if (r.recognize) openRecognition();
+        })
+        .catch(() => {});
+    void check();
+    const listener = NativeApp.addListener("appStateChange", (s) => {
+      if (s.isActive) void check();
+    });
+    return () => {
+      void listener.then((l) => l.remove());
+      void tile.then((l) => l.remove());
+    };
+  }, []);
   const moods = [
     {
       name: tr("Вне алгоритмов"),
@@ -142,11 +179,13 @@ export default function App() {
   useAutoSync();
   usePlaylistRefresh();
   useMaterialTheme();
-  const [view, setView] = useState<View>("home");
-  const [query, setQuery] = useState("");
-  const [source, setSource] = useState<"library" | "youtube" | "soundcloud">(
-    "youtube",
+  const [view, setView] = useState<View>(
+    location.hash.startsWith("#room=") ? "room" : "home",
   );
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState<
+    "library" | "youtube" | "soundcloud" | "all"
+  >("youtube");
   const [results, setResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -268,7 +307,7 @@ export default function App() {
         .catch(report);
   }, []);
   useEffect(() => {
-    if (prefs.eqEnabled) task(applyEqualizer);
+    if (prefs.eqEnabled || prefs.normalize) task(applyEqualizer);
     task(restoreNativePlayer);
   }, []);
   useEffect(() => {
@@ -346,11 +385,22 @@ export default function App() {
     setSearchError("");
     setResults([]);
     try {
-      const data = await searchRemote(text.trim(), provider, controller.signal);
+      let data: Track[];
+      if (provider === "all") {
+        const found = await Promise.allSettled(
+          (["youtube", "soundcloud"] as const).map((p) =>
+            searchRemote(text.trim(), p, controller.signal),
+          ),
+        );
+        if (found.every((r) => r.status === "rejected"))
+          throw Error(tr("Источники не ответили. Попробуй ещё раз."));
+        data = found.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+      } else
+        data = await searchRemote(text.trim(), provider, controller.signal);
       searchCache.current.put(text, provider, data);
       if (version === searchVersion.current) {
         setResults(data);
-        if (data[0]) void warmTrack(data[0]);
+        for (const track of data.slice(0, 2)) void warmTrack(track);
       }
     } catch (e) {
       if (version === searchVersion.current && !controller.signal.aborted)
@@ -383,12 +433,7 @@ export default function App() {
         : t.artist === group.value,
     );
   if (query && view === "search" && source === "library") {
-    const q = query.toLocaleLowerCase();
-    list = list.filter((t) =>
-      `${t.title} ${t.artist} ${t.album} ${t.genre}`
-        .toLocaleLowerCase()
-        .includes(q),
-    );
+    list = queryCollection(list, history, query);
   }
   if (!playlist)
     list = [...list].sort(
@@ -614,6 +659,16 @@ export default function App() {
           </div>
         )}
         <main id="main" className="main-content">
+          {recognizing && (
+            <Recognize
+              autoStart={recognizeFromTile}
+              onClose={() => {
+                setRecognizing(false);
+                setRecognizeFromTile(0);
+              }}
+              onAction={onAction}
+            />
+          )}
           {view === "home" && (
             <>
               <div className="home-heading">
@@ -693,6 +748,30 @@ export default function App() {
                 </div>
               </section>
               <div className="quick-grid">
+                <button className="quick-card" onClick={() => nav("room")}>
+                  <Users />
+                  <span>
+                    <strong>{tr("Слушаем вместе")}</strong>
+                    <small>{tr("Общая очередь по Wi-Fi")}</small>
+                  </span>
+                </button>
+                <button className="quick-card" onClick={() => nav("explore")}>
+                  <Sparkles />
+                  <span>
+                    <strong>{tr("Открытия")}</strong>
+                    <small>{tr("Фрагменты, настроение и поездка")}</small>
+                  </span>
+                </button>
+                <button
+                  className="quick-card"
+                  onClick={() => setRecognizing(true)}
+                >
+                  <AudioLines />
+                  <span>
+                    <strong>{tr("Узнать музыку")}</strong>
+                    <small>{tr("Что сейчас играет?")}</small>
+                  </span>
+                </button>
                 <button className="quick-card" onClick={() => nav("favorites")}>
                   <span className="quick-icon liked-icon">
                     <Heart size={21} fill="currentColor" />
@@ -871,6 +950,13 @@ export default function App() {
           )}
           {view === "library" && !group && (
             <div className="library-shortcuts">
+              <button onClick={() => nav("collection")}>
+                <Library />
+                <span>
+                  <strong>{tr("Моя коллекция")}</strong>
+                  <small>{tr("Позже, теги, умные подборки и история")}</small>
+                </span>
+              </button>
               <button onClick={() => nav("favorites")}>
                 <Heart />
                 <span>
@@ -897,6 +983,9 @@ export default function App() {
               </button>
             </div>
           )}
+          {view === "room" && <ListeningRoom />}
+          {view === "explore" && <ExploreLab onAction={onAction} />}
+          {view === "collection" && <CollectionLab onAction={onAction} />}
           {view === "search" && (
             <>
               <div className="page-title">
@@ -908,15 +997,21 @@ export default function App() {
               </div>
               <div className="search-controls">
                 <div className="tabs">
-                  {(["library", "youtube", "soundcloud"] as const).map((v) => (
-                    <button
-                      key={v}
-                      className={source === v ? "active" : ""}
-                      onClick={() => setSource(v)}
-                    >
-                      {v === "library" ? tr("Моя музыка") : sourceNames[v]}
-                    </button>
-                  ))}
+                  {(["library", "all", "youtube", "soundcloud"] as const).map(
+                    (v) => (
+                      <button
+                        key={v}
+                        className={source === v ? "active" : ""}
+                        onClick={() => setSource(v)}
+                      >
+                        {v === "library"
+                          ? tr("Моя музыка")
+                          : v === "all"
+                            ? tr("Все источники")
+                            : sourceNames[v]}
+                      </button>
+                    ),
+                  )}
                 </div>
                 <button
                   className="primary-button"
@@ -975,7 +1070,9 @@ export default function App() {
                     {results.length}
                     <span>
                       {tr("Источник: ")}
-                      {sourceNames[source]}
+                      {source === "all"
+                        ? tr("Все источники")
+                        : sourceNames[source]}
                     </span>
                   </div>
                   <TrackList tracks={results} onAction={onAction} />
@@ -1245,26 +1342,51 @@ export default function App() {
                       {tr("Создать плейлист")}
                     </button>
                   </div>
+                  <div className="button-row">
+                    <button
+                      aria-pressed={playlistFolder === null}
+                      onClick={() => setPlaylistFolder(null)}
+                    >
+                      {tr("Все")}
+                    </button>
+                    {[...new Set(playlists.map((p) => p.folder || ""))]
+                      .sort()
+                      .map((folder) => (
+                        <button
+                          key={folder}
+                          aria-pressed={playlistFolder === folder}
+                          onClick={() => setPlaylistFolder(folder)}
+                        >
+                          {folder || tr("Без папки")}
+                        </button>
+                      ))}
+                  </div>
                   <div className="album-grid">
-                    {playlists.map((p) => (
-                      <button
-                        className="album-card"
-                        key={p.id}
-                        onClick={() => nav(`playlist:${p.id}`)}
-                      >
-                        <Cover
-                          track={
-                            tracks.find((t) => t.id === p.trackIds[0]) || {
-                              title: p.name,
-                              artist: p.name,
+                    {playlists
+                      .filter(
+                        (p) =>
+                          playlistFolder === null ||
+                          (p.folder || "") === playlistFolder,
+                      )
+                      .map((p) => (
+                        <button
+                          className="album-card"
+                          key={p.id}
+                          onClick={() => nav(`playlist:${p.id}`)}
+                        >
+                          <Cover
+                            track={
+                              tracks.find((t) => t.id === p.trackIds[0]) || {
+                                title: p.name,
+                                artist: p.name,
+                              }
                             }
-                          }
-                          size={180}
-                        />
-                        <strong>{p.name}</strong>
-                        <small>{formatCount(p.trackIds.length)}</small>
-                      </button>
-                    ))}
+                            size={180}
+                          />
+                          <strong>{p.name}</strong>
+                          <small>{formatCount(p.trackIds.length)}</small>
+                        </button>
+                      ))}
                   </div>
                   {!playlists.length && (
                     <Empty

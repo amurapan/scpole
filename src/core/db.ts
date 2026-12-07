@@ -78,7 +78,7 @@ export async function deleteTrack(id: string) {
     await Filesystem.deleteFile({ path: media.nativeUri }).catch(() => {});
 }
 export async function recordPlay(trackId: string) {
-  await db.history.add({ trackId, playedAt: Date.now() });
+  await db.history.add({ trackId, playedAt: Date.now(), track: await db.tracks.get(trackId) });
   const count = await db.history.count();
   if (count > 2000) {
     const ids = await db.history

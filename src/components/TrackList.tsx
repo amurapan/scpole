@@ -1,3 +1,5 @@
+import { groupRecordings } from "../core/collection";
+import { TrackTools } from "./TrackTools";
 import { tr } from "../core/i18n";
 import { useState } from "react";
 import {
@@ -27,7 +29,7 @@ export type TrackAction = (
   track: Track,
 ) => void;
 export function TrackList({
-  tracks,
+  tracks: inputTracks,
   onAction,
   onRemove,
   onMove,
@@ -39,6 +41,15 @@ export function TrackList({
   onMove?: (index: number, delta: number) => void;
   emptyText?: string;
 }) {
+  const [versions, setVersions] = useState<Record<string, string>>({});
+  const groups =
+    onMove || onRemove
+      ? inputTracks.map((t) => [t])
+      : groupRecordings(inputTracks);
+  const tracks = groups.map(
+    (g) => g.find((t) => t.id === versions[g[0].id]) || g[0],
+  );
+  const [tools, setTools] = useState<Track | null>(null);
   const [menu, setMenu] = useState<Track | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const s = usePlayer();
@@ -110,7 +121,26 @@ export function TrackList({
                 </span>
               </button>
               <span className="album-cell">
-                {track.album || sourceNames[track.source]}
+                {groups[i].length > 1 ? (
+                  <select
+                    aria-label={tr("Источник: {0}", { "0": track.title })}
+                    value={track.id}
+                    onChange={(e) =>
+                      setVersions((v) => ({
+                        ...v,
+                        [groups[i][0].id]: e.target.value,
+                      }))
+                    }
+                  >
+                    {groups[i].map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {sourceNames[t.source]} · {formatTime(t.duration)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  track.album || sourceNames[track.source]
+                )}
               </span>
               <button
                 className={`icon-button favorite ${favorites.has(track.id) ? "selected" : ""}`}
@@ -141,6 +171,7 @@ export function TrackList({
           );
         })}
       </div>
+      {tools && <TrackTools track={tools} onClose={() => setTools(null)} />}
       {menu && (
         <Modal title={menu.title} onClose={() => setMenu(null)}>
           <div className="context-summary">
@@ -151,6 +182,40 @@ export function TrackList({
             </span>
           </div>
           <div className="action-list">
+            {(groups.find((g) => g.some((t) => t.id === menu.id)) || [])
+              .length > 1 && (
+              <label>
+                {tr("Альбом / источник")}
+                <select
+                  aria-label={tr("Источник: {0}", { "0": menu.title })}
+                  value={menu.id}
+                  onChange={(e) => {
+                    const group = groups.find((g) =>
+                      g.some((t) => t.id === menu.id),
+                    )!;
+                    const chosen = group.find((t) => t.id === e.target.value)!;
+                    setVersions((v) => ({ ...v, [group[0].id]: chosen.id }));
+                    setMenu(chosen);
+                  }}
+                >
+                  {groups
+                    .find((g) => g.some((t) => t.id === menu.id))!
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {sourceNames[t.source]} · {formatTime(t.duration)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            <button
+              onClick={() => {
+                setTools(menu);
+                setMenu(null);
+              }}
+            >
+              {tr("Трек и открытия")}
+            </button>
             <button
               disabled={menu.source === "spotify"}
               onClick={() => {

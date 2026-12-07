@@ -1,6 +1,6 @@
 {
   "name": "pole-music",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Поле — личное пространство для музыки",
@@ -9,7 +9,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build && node scripts/service-worker.mjs",
+    "build": "tsc -b && vite build && node scripts/bundle-licenses.mjs && node scripts/service-worker.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -39,8 +39,10 @@
     "fflate": "^0.8.2",
     "helmet": "^8.1.0",
     "hls.js": "^1.7.4",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.468.0",
     "music-metadata": "^13.0.2",
+    "qrcode": "1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.0.0",
@@ -52,6 +54,7 @@
     "@capacitor/ios": "^8.6.3",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.0.0",
+    "@types/qrcode": "1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.0",
@@ -78,7 +81,8 @@
       "LICENSE",
       "README.md",
       "VALIDATION.md",
-      "THIRD-PARTY.md"
+      "THIRD-PARTY.md",
+      "licenses/**/*"
     ],
     "asar": true,
     "linux": {

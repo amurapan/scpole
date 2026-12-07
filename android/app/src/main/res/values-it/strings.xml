@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">Pole</string><string name="title_activity_main">Pole</string></resources>
+<resources><string name="app_name">Pole</string><string name="title_activity_main">Pole</string>    <string name="recognition_title">Scopri la musica</string>
+    <string name="recognition_listening">Ascolta per 12 secondi...</string>
+    <string name="recognition_stop">Annulla</string>
+</resources>

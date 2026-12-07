@@ -1,3 +1,5 @@
+import { createSessions } from "./sessions.mjs";
+import { recognizeSignature } from "./recognition.mjs";
 import { fetchStream } from "./stream-http.mjs";
 import express from "express";
 import cors from "cors";
@@ -34,6 +36,19 @@ const trackSchema = z.object({
   artwork: z.string().max(350000).optional(),
   duration: z.number().finite().nonnegative(),
   liked: z.boolean(),
+  listenLater: z.boolean().optional(),
+  tags: z.array(z.string().max(80)).max(40).optional(),
+  note: z.string().max(5000).optional(),
+  bookmarks: z
+    .array(
+      z.object({
+        id: z.string().max(80),
+        position: z.number().finite().nonnegative(),
+        text: z.string().max(500),
+      }),
+    )
+    .max(200)
+    .optional(),
   addedAt: z.number().finite(),
   updatedAt: z.number().finite(),
   deleted: z.boolean(),
@@ -42,6 +57,7 @@ const playlistSchema = z.object({
   id: idSchema,
   name: z.string().min(1).max(100),
   description: z.string().max(1000),
+  folder: z.string().max(80).optional(),
   trackIds: z.array(idSchema).max(50000),
   external: z
     .object({
@@ -138,7 +154,7 @@ export async function createApp({
           ["capacitor://localhost", "https://localhost"].includes(origin);
         cb(null, local || origins.includes(origin));
       },
-      methods: ["GET", "POST", "PUT", "OPTIONS"],
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization", "If-Match"],
       maxAge: 86400,
     }),
@@ -299,6 +315,53 @@ export async function createApp({
       message: { error: "Слишком много запросов. Подожди минуту." },
     }),
   );
+  const sessions = createSessions();
+  let handoff = null;
+  const guestSchema = z.object({
+    secret: z.string().min(20).max(100),
+    guest: z.string().min(8).max(80),
+    track: trackSchema.optional(),
+    item: z.string().max(80).optional(),
+    query: z.string().trim().min(2).max(200).optional(),
+    source: z.enum(["youtube", "soundcloud"]).optional(),
+  });
+  app.post(
+    "/api/rooms/:id/guest/:action",
+    express.json({ limit: "400kb" }),
+    async (req, res, next) => {
+      try {
+        const b = guestSchema.parse(req.body),
+          id = idSchema.parse(req.params.id);
+        if (req.params.action === "search" && b.query && b.source) {
+          sessions.access(id, b.secret);
+          if (activeSearches >= 2)
+            return res.status(429).json({ error: "Уже выполняется поиск" });
+          activeSearches++;
+          try {
+            return res.json({
+              tracks: await providerApi.search(b.query, b.source),
+            });
+          } finally {
+            activeSearches--;
+          }
+        }
+        if (req.params.action === "read")
+          return res.json(sessions.access(id, b.secret));
+        if (
+          req.params.action === "add" &&
+          b.track &&
+          b.track.source !== "local" &&
+          b.track.source !== "spotify"
+        )
+          return res.json(sessions.add(id, b.secret, b.guest, b.track));
+        if (req.params.action === "vote" && b.item)
+          return res.json(sessions.vote(id, b.secret, b.guest, b.item));
+        res.status(400).json({ error: "Неизвестное действие" });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
   app.use("/api", (req, res, next) =>
     equals(req.headers.authorization, `Bearer ${token}`)
       ? next()
@@ -350,7 +413,7 @@ export async function createApp({
   app.use("/api", express.json({ limit: "32mb" }));
   app.get("/api/health", async (_req, res, next) => {
     try {
-      res.json({ version: "1.4.0", ...(await providerApi.capabilities()) });
+      res.json({ version: "1.5.0", ...(await providerApi.capabilities()) });
     } catch (e) {
       next(e);
     }
@@ -379,6 +442,82 @@ export async function createApp({
   });
   let activeSearches = 0;
   const searchCache = new Map();
+  app.put("/api/handoff", (req, res, next) => {
+    try {
+      const b = z
+        .object({
+          queue: z.array(trackSchema).min(1).max(500),
+          index: z.number().int().min(0).max(499),
+          position: z.number().finite().min(0).max(86400),
+        })
+        .parse(req.body);
+      if (b.index >= b.queue.length) throw Error("Некорректная очередь");
+      handoff = { ...b, id: randomUUID(), at: Date.now() };
+      res.json({ id: handoff.id });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.get("/api/handoff", (_req, res) =>
+    res.json({
+      offer: handoff && Date.now() - handoff.at < 300000 ? handoff : null,
+    }),
+  );
+  app.delete("/api/handoff/:id", (req, res) => {
+    if (handoff?.id === req.params.id) handoff = null;
+    res.json({ ok: true });
+  });
+  app.post("/api/rooms", (req, res, next) => {
+    try {
+      res.json(sessions.create(z.string().min(1).max(80).parse(req.body.name)));
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/rooms/:id/host", (req, res, next) => {
+    try {
+      const b = z
+        .object({
+          action: z.enum(["remove", "close", "limit", "voting"]),
+          value: z
+            .union([z.string().max(80), z.number(), z.boolean()])
+            .optional(),
+        })
+        .parse(req.body);
+      res.json(sessions.host(idSchema.parse(req.params.id), b.action, b.value));
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.put("/api/rooms/:id/handoff", (req, res, next) => {
+    try {
+      const b = z
+        .object({
+          queue: z.array(trackSchema).min(1).max(500),
+          index: z.number().int().min(0).max(499),
+          position: z.number().finite().min(0).max(86400),
+        })
+        .parse(req.body);
+      if (b.index >= b.queue.length) throw Error("Некорректная очередь");
+      res.json(sessions.offer(idSchema.parse(req.params.id), b));
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/rooms/:id/handoff", (req, res, next) => {
+    try {
+      res.json({ offer: sessions.take(idSchema.parse(req.params.id)) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/recognize", async (req, res, next) => {
+    try {
+      res.json(await recognizeSignature(req.body));
+    } catch (e) {
+      next(e);
+    }
+  });
   app.get("/api/search", async (req, res, next) => {
     try {
       const q = z.string().trim().min(2).max(200).parse(req.query.q);

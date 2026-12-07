@@ -41,7 +41,9 @@ export async function api<T>(
         : {}),
       ...options.headers,
     },
-    signal: options.signal || AbortSignal.timeout(timeout),
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)])
+      : AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -241,7 +243,7 @@ export async function warmTrack(track: Track) {
     track.source === "spotify" ||
     !navigator.onLine ||
     warming >= 2 ||
-    Date.now() - (warmed.get(track.id) || 0) < 90000
+    Date.now() - (warmed.get(track.id) || 0) < 540000
   )
     return;
   warmed.set(track.id, Date.now());

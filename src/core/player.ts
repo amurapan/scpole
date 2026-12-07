@@ -1,3 +1,5 @@
+import { rememberJourney } from "./journey";
+import { radioTracks, useTaste } from "./radio";
 import { tr } from "./i18n";
 import Hls from "hls.js";
 import { addListening, type ListeningDay } from "./recap";
@@ -23,6 +25,7 @@ interface NativeSong {
   genre?: string;
 }
 interface NativeState {
+  tracks?: unknown[];
   buffering?: boolean;
   trackIds?: string[];
   index: number;
@@ -32,6 +35,19 @@ interface NativeState {
   error?: string;
 }
 interface NativeAudioPlugin {
+  getAudioRoute(): Promise<{ name: string }>;
+  setAudioProfiles(o: { profiles: Record<string, unknown> }): Promise<void>;
+  configureDiscovery(o: {
+    autoplay: boolean;
+    avoidLive: boolean;
+    blockedArtists: string[];
+  }): Promise<void>;
+  configureAudio(o: {
+    eq: number[];
+    eqEnabled: boolean;
+    normalize: boolean;
+    crossfade: number;
+  }): Promise<void>;
   getListening(): Promise<{
     records: ListeningDay[];
   }>;
@@ -40,6 +56,7 @@ interface NativeAudioPlugin {
     index: number;
     position: number;
     repeat: string;
+    previewSeconds?: number;
   }): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
@@ -56,7 +73,7 @@ interface NativeAudioPlugin {
     fn: (s: NativeState) => void,
   ): Promise<PluginListenerHandle>;
 }
-const NativeAudio = registerPlugin<NativeAudioPlugin>("PoleAudio");
+export const NativeAudio = registerPlugin<NativeAudioPlugin>("PoleAudio");
 export const isNative = Capacitor.isNativePlatform();
 interface PlayerState {
   queue: Track[];
@@ -97,7 +114,7 @@ export const usePlayer = create<PlayerState>((set) => ({
   expanded: false,
   set,
 }));
-export const audio = typeof Audio !== "undefined" ? new Audio() : null;
+export let audio = typeof Audio !== "undefined" ? new Audio() : null;
 let hls: Hls | undefined;
 let generation = 0;
 let objectUrl: string | undefined;
@@ -106,9 +123,15 @@ let sleepTimer: ReturnType<typeof setTimeout> | undefined;
 let context: AudioContext | undefined;
 let bands: BiquadFilterNode[] = [];
 let gain: GainNode | undefined;
+const connectedAudio = new WeakSet<HTMLMediaElement>();
+let normalGain: GainNode | undefined;
+let analyser: AnalyserNode | undefined;
+let normalTimer: ReturnType<typeof setInterval> | undefined;
+let sleepFade: ReturnType<typeof setInterval> | undefined;
 let nativeReady = false;
 let nativeInitializing: Promise<void> | undefined;
 let nativeLoading = false;
+let previewQueue = false;
 const state = () => usePlayer.getState();
 const patch = (v: Partial<PlayerState>) => state().set(v);
 export function currentTrack() {
@@ -119,6 +142,7 @@ function errorMessage(e: unknown) {
 }
 function persistQueue() {
   const s = state();
+  rememberJourney(s.queue, s.index, s.position);
   try {
     localStorage.setItem(
       "pole-queue",
@@ -163,6 +187,8 @@ async function load(index: number, startAt = 0) {
   const s = state();
   const track = s.queue[index];
   if (!track) return;
+  clearPrepared();
+  finishOverlap();
   const ticket = ++generation;
   if (isNative) nativeLoading = true;
   patch({
@@ -246,9 +272,17 @@ async function load(index: number, startAt = 0) {
         tracks,
         index: nativeIndex,
         position: startAt,
-        repeat: useSettings.getState().repeat,
+        repeat: previewQueue ? "off" : useSettings.getState().repeat,
+        previewSeconds: previewQueue ? 20 : 0,
       });
       await NativeAudio.setVolume({ volume: useSettings.getState().volume });
+      await applyEqualizer();
+      await NativeAudio.configureDiscovery({
+        ...useTaste.getState(),
+        autoplay: !previewQueue && useTaste.getState().autoplay,
+      });
+      if (useSettings.getState().sleepEnd)
+        await NativeAudio.setSleep({ seconds: -1 });
     } else if (audio) {
       if (url.includes("format=hls") && Hls.isSupported()) {
         hls = new Hls({ enableWorker: false, maxBufferLength: 30 });
@@ -275,7 +309,10 @@ async function load(index: number, startAt = 0) {
     if (ticket !== generation) return;
     loadedId = track.id;
     const upcoming = state().queue[index + 1];
-    if (upcoming && !isNative) void warmTrack(upcoming);
+    if (upcoming && !isNative) {
+      void warmTrack(upcoming);
+      void prepareUpcoming(upcoming);
+    }
     patch({ playing: !isNative, busy: isNative });
     mediaSession(track);
     await recordPlay(track.id);
@@ -295,7 +332,12 @@ async function acceptNativeState(s: NativeState) {
       const saved = await db.tracks.bulkGet(s.trackIds);
       // Keep the native and visible indices aligned; never drop a queue entry.
       const queue = saved.map(
-        (t, i) => t || existing.find((x) => x.id === s.trackIds![i]),
+        (t, i) =>
+          t ||
+          existing.find((x) => x.id === s.trackIds![i]) ||
+          (s.tracks?.[i] && trackSchema.safeParse(s.tracks[i]).success
+            ? trackSchema.parse(s.tracks[i])
+            : undefined),
       );
       if (queue.some((t) => !t)) return;
       patch({ queue: queue as Track[] });
@@ -321,8 +363,10 @@ async function acceptNativeState(s: NativeState) {
   if (s.playing && upcoming) void warmTrack(upcoming);
   if (s.error) loadedId = undefined;
   else if (track) loadedId = track.id;
-  if (track && previous !== track.id) await recordPlay(track.id);
-  persistQueue();
+  if (track && previous !== track.id) {
+    await recordPlay(track.id);
+    persistQueue();
+  }
 }
 export async function restoreNativePlayer() {
   if (!isNative) return;
@@ -354,7 +398,7 @@ async function initNative() {
   });
   await nativeInitializing;
 }
-export async function playQueue(tracks: Track[], index = 0) {
+export async function playQueue(tracks: Track[], index = 0, preview = false) {
   if (!tracks.length) return;
   if (tracks.every((t) => t.source === "spotify")) {
     patch({
@@ -364,6 +408,7 @@ export async function playQueue(tracks: Track[], index = 0) {
     });
     return;
   }
+  previewQueue = preview;
   const selected =
     tracks[index]?.source === "spotify"
       ? tracks.find((t) => t.source !== "spotify")?.id
@@ -378,6 +423,7 @@ export async function playQueue(tracks: Track[], index = 0) {
     queue = [first, ...shuffled(queue.filter((_, i) => i !== index))];
     index = 0;
   }
+  rememberJourney(state().queue, state().index, state().position);
   patch({ queue });
   await load(index);
 }
@@ -407,6 +453,7 @@ export async function togglePlay() {
   }
 }
 export function pause() {
+  finishOverlap();
   if (isNative)
     NativeAudio.pause().catch((e) => patch({ error: errorMessage(e) }));
   else audio?.pause();
@@ -414,6 +461,7 @@ export function pause() {
   persistQueue();
 }
 export function stop() {
+  clearPrepared();
   generation++;
   nativeLoading = false;
   hls?.destroy();
@@ -439,12 +487,32 @@ export function stop() {
 export async function next() {
   const s = state();
   if (!s.queue.length) return;
+  if (
+    !isNative &&
+    s.index === s.queue.length - 1 &&
+    !previewQueue &&
+    useTaste.getState().autoplay &&
+    useSettings.getState().repeat === "off"
+  ) {
+    const ticket = generation;
+    const additions = await radioTracks(s.queue[s.index], s.queue).catch(
+      () => [],
+    );
+    if (ticket !== generation) return;
+    if (additions.length) {
+      patch({ queue: [...s.queue, ...additions] });
+      await load(s.index + 1);
+      return;
+    }
+  }
   if (isNative && loadedId) {
     await NativeAudio.next();
     return;
   }
-  if (s.index + 1 < s.queue.length) await load(s.index + 1);
-  else if (useSettings.getState().repeat === "all") await load(0);
+  if (s.index + 1 < s.queue.length) {
+    if (!(await adoptPrepared(0))) await load(s.index + 1);
+  } else if (!previewQueue && useSettings.getState().repeat === "all")
+    await load(0);
   else {
     pause();
     patch({ position: 0 });
@@ -463,6 +531,7 @@ export async function previous() {
   await load(Math.max(0, state().index - 1));
 }
 export function seek(position: number) {
+  finishOverlap();
   const value = Math.max(0, Math.min(position, state().duration || Infinity));
   if (isNative)
     NativeAudio.seek({ position: value }).catch((e) =>
@@ -557,21 +626,51 @@ export function cycleRepeat() {
 }
 export function setSleep(minutes: number) {
   clearTimeout(sleepTimer);
+  clearInterval(sleepFade);
+  useSettings.getState().set({ sleepEnd: minutes === -1 });
+  if (audio) audio.volume = useSettings.getState().volume;
+  if (minutes === -1) {
+    patch({ sleepAt: null });
+    if (isNative) void NativeAudio.setSleep({ seconds: -1 });
+    return;
+  }
   const seconds = minutes * 60;
   patch({ sleepAt: seconds ? Date.now() + seconds * 1000 : null });
   if (isNative) NativeAudio.setSleep({ seconds }).catch(() => {});
+  if (audio) audio.volume = useSettings.getState().volume;
+  if (seconds && !isNative)
+    sleepFade = setInterval(() => {
+      const remaining = (state().sleepAt || 0) - Date.now();
+      if (audio)
+        audio.volume =
+          useSettings.getState().volume *
+          Math.max(0, Math.min(1, remaining / 15000));
+    }, 250);
   if (seconds)
     sleepTimer = setTimeout(() => {
       pause();
+      clearInterval(sleepFade);
+      if (audio) audio.volume = useSettings.getState().volume;
       patch({ sleepAt: null });
     }, seconds * 1000);
 }
 export async function applyEqualizer() {
-  if (isNative || !audio) return;
   const s = useSettings.getState();
+  if (isNative) {
+    await initNative();
+    await NativeAudio.configureAudio({
+      eq: s.eq,
+      eqEnabled: s.eqEnabled,
+      normalize: s.normalize,
+      crossfade: s.crossfade,
+    });
+    return;
+  }
+  if (!audio) return;
   if (!context) {
     context = new AudioContext();
     const source = context.createMediaElementSource(audio);
+    connectedAudio.add(audio);
     gain = context.createGain();
     bands = EQ_FREQUENCIES.map((f) => {
       const node = context!.createBiquadFilter();
@@ -582,7 +681,43 @@ export async function applyEqualizer() {
     });
     source.connect(gain);
     gain.connect(bands[0]);
-    bands.forEach((b, i) => b.connect(bands[i + 1] || context!.destination));
+    analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    normalGain = context.createGain();
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -1;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.1;
+    bands.forEach((b, i) => b.connect(bands[i + 1] || analyser!));
+    analyser.connect(normalGain);
+    normalGain.connect(limiter);
+    limiter.connect(context.destination);
+    const samples = new Float32Array(2048);
+    normalTimer = setInterval(() => {
+      if (!analyser || !context || !normalGain) return;
+      analyser.getFloatTimeDomainData(samples);
+      let power = 0;
+      for (const x of samples) power += x * x;
+      const rms = Math.sqrt(power / samples.length);
+      const target =
+        useSettings.getState().normalize && rms > 0.003
+          ? Math.max(0.25, Math.min(2, 0.12 / rms))
+          : 1;
+      normalGain.gain.setTargetAtTime(
+        target,
+        context.currentTime,
+        target < normalGain.gain.value ? 0.1 : 2,
+      );
+    }, 100);
+    window.addEventListener("pagehide", () => clearInterval(normalTimer), {
+      once: true,
+    });
+  }
+  if (!connectedAudio.has(audio)) {
+    context.createMediaElementSource(audio).connect(gain!);
+    connectedAudio.add(audio);
   }
   const values = s.eqEnabled ? s.eq : Array(10).fill(0);
   gain!.gain.value = 10 ** (-Math.max(0, ...values) / 20);
@@ -591,10 +726,12 @@ export async function applyEqualizer() {
   );
   await context.resume();
 }
-if (audio) {
+function bindAudio(element: HTMLAudioElement) {
+  if (!audio) return;
   audio.crossOrigin = "anonymous";
   audio.preload = "auto";
   audio.addEventListener("timeupdate", () => {
+    if (audio !== element) return;
     patch({ position: audio.currentTime });
     if (
       "mediaSession" in navigator &&
@@ -610,28 +747,39 @@ if (audio) {
       } catch {}
   });
   audio.addEventListener("durationchange", () => {
+    if (audio !== element) return;
     if (Number.isFinite(audio.duration)) patch({ duration: audio.duration });
   });
   audio.addEventListener("playing", () => {
+    if (audio !== element) return;
     patch({ playing: true, busy: false });
     if ("mediaSession" in navigator)
       navigator.mediaSession.playbackState = "playing";
   });
   audio.addEventListener("pause", () => {
+    if (audio !== element) return;
     patch({ playing: false });
     if ("mediaSession" in navigator)
       navigator.mediaSession.playbackState = "paused";
   });
   audio.addEventListener("waiting", () => {
+    if (audio !== element) return;
     if (!audio.paused) patch({ busy: true });
   });
   audio.addEventListener("ended", () => {
-    if (useSettings.getState().repeat === "one") {
+    if (audio !== element) return;
+    if (useSettings.getState().sleepEnd) {
+      setSleep(0);
+      pause();
+      return;
+    }
+    if (!previewQueue && useSettings.getState().repeat === "one") {
       audio.currentTime = 0;
       audio.play().catch((e) => patch({ error: errorMessage(e) }));
     } else next();
   });
   audio.addEventListener("error", () => {
+    if (audio !== element) return;
     if (audio.src)
       patch({
         error: tr(
@@ -643,6 +791,8 @@ if (audio) {
     loadedId = undefined;
   });
 }
+if (audio) bindAudio(audio);
+
 if ("mediaSession" in navigator && !isNative) {
   for (const [action, fn] of Object.entries({
     play: () => togglePlay(),
@@ -719,3 +869,165 @@ setInterval(() => {
   if (track && s.playing) listeningTrack = track.id;
   listeningPosition = s.position;
 }, 2000);
+
+useTaste.subscribe((p) => {
+  if (isNative && nativeReady)
+    void NativeAudio.configureDiscovery({
+      autoplay: !previewQueue && p.autoplay,
+      avoidLive: p.avoidLive,
+      blockedArtists: p.blockedArtists,
+    });
+});
+
+// A second decoded stream is prepared while the current one plays. Only the
+// active element owns UI/media-session events; every old source is disposed.
+interface Prepared {
+  id: string;
+  element: HTMLAudioElement;
+  hls?: Hls;
+  objectUrl?: string;
+}
+let prepared: Prepared | undefined;
+let preparing = 0;
+let overlap: ReturnType<typeof setInterval> | undefined;
+let disposeOverlap: (() => void) | undefined;
+let transitioning = false;
+function disposePrepared(p: Prepared) {
+  p.element.pause();
+  p.hls?.destroy();
+  p.element.removeAttribute("src");
+  p.element.load();
+  if (p.objectUrl) URL.revokeObjectURL(p.objectUrl);
+}
+function clearPrepared() {
+  preparing++;
+  if (prepared) disposePrepared(prepared);
+  prepared = undefined;
+}
+function finishOverlap() {
+  clearInterval(overlap);
+  disposeOverlap?.();
+  disposeOverlap = undefined;
+  if (audio) audio.volume = useSettings.getState().volume;
+}
+async function prepareUpcoming(track: Track) {
+  if (isNative || typeof Audio === "undefined") return;
+  clearPrepared();
+  const ticket = preparing;
+  const p: Prepared = { id: track.id, element: new Audio() };
+  p.element.crossOrigin = "anonymous";
+  p.element.preload = "auto";
+  p.element.volume = 0;
+  try {
+    const media = await db.media.get(track.id);
+    const url = media
+      ? (p.objectUrl = URL.createObjectURL(media.blob))
+      : await streamUrl(track);
+    if (ticket !== preparing) {
+      disposePrepared(p);
+      return;
+    }
+    if (url.includes("format=hls") && Hls.isSupported()) {
+      p.hls = new Hls({ enableWorker: false, maxBufferLength: 15 });
+      p.hls.loadSource(url);
+      p.hls.attachMedia(p.element);
+    } else p.element.src = url;
+    prepared = p;
+  } catch {
+    disposePrepared(p);
+  }
+}
+async function adoptPrepared(seconds: number) {
+  const nextTrack = state().queue[state().index + 1];
+  const p = prepared;
+  if (
+    isNative ||
+    transitioning ||
+    !p ||
+    p.id !== nextTrack?.id ||
+    p.element.readyState < 3 ||
+    !audio
+  )
+    return false;
+  transitioning = true;
+  prepared = undefined;
+  preparing++;
+  const old: Prepared = {
+    id: currentTrack()?.id || "",
+    element: audio,
+    hls,
+    objectUrl,
+  };
+  const ticket = generation;
+  try {
+    p.element.volume = seconds ? 0 : useSettings.getState().volume;
+    await p.element.play();
+    if (ticket !== generation) {
+      disposePrepared(p);
+      return false;
+    }
+    audio = p.element;
+    hls = p.hls;
+    objectUrl = p.objectUrl;
+    bindAudio(audio);
+    if (context) void applyEqualizer().catch(() => {});
+    loadedId = p.id;
+    generation++;
+    patch({
+      index: state().index + 1,
+      position: audio.currentTime,
+      duration: audio.duration,
+      playing: true,
+      busy: false,
+      error: null,
+    });
+    mediaSession(nextTrack);
+    void recordPlay(p.id).catch(() => {});
+    persistQueue();
+    finishOverlap();
+    if (seconds) {
+      audio.volume = 0;
+      const started = performance.now();
+      disposeOverlap = () => disposePrepared(old);
+      overlap = setInterval(() => {
+        const fraction = Math.min(
+          1,
+          (performance.now() - started) / (seconds * 1000),
+        );
+        old.element.volume =
+          useSettings.getState().volume * Math.cos((fraction * Math.PI) / 2);
+        p.element.volume =
+          useSettings.getState().volume * Math.sin((fraction * Math.PI) / 2);
+        if (fraction === 1) finishOverlap();
+      }, 40);
+    } else disposePrepared(old);
+    const upcoming = state().queue[state().index + 1];
+    if (upcoming) void prepareUpcoming(upcoming);
+    return true;
+  } catch {
+    disposePrepared(p);
+    return false;
+  } finally {
+    transitioning = false;
+  }
+}
+setInterval(() => {
+  if (
+    isNative ||
+    !audio ||
+    audio.paused ||
+    !state().playing ||
+    transitioning ||
+    useSettings.getState().sleepEnd ||
+    (state().sleepAt !== null && state().sleepAt! - Date.now() < 30000) ||
+    useSettings.getState().repeat === "one"
+  )
+    return;
+  const seconds = useSettings.getState().crossfade;
+  if (
+    seconds > 0 &&
+    audio.duration > seconds * 2 &&
+    audio.duration - audio.currentTime <= seconds
+  )
+    void adoptPrepared(seconds);
+}, 100);

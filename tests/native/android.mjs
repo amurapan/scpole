@@ -51,6 +51,36 @@ try {
   adb("shell", "am", "start", "-n", activity);
   await pause(2000);
   page = await connect();
+  if (process.env.POLE_RESET_TEST_LIBRARY === "1") {
+    await page.evaluate(async () => {
+      await window.Capacitor.Plugins.PoleAudio.stop();
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open("pole-music");
+        request.onsuccess = () => {
+          const database = request.result,
+            names = [...database.objectStoreNames];
+          const transaction = database.transaction(names, "readwrite");
+          for (const name of names) transaction.objectStore(name).clear();
+          transaction.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          transaction.onerror = reject;
+        };
+        request.onerror = reject;
+      });
+      localStorage.clear();
+      localStorage.setItem(
+        "pole-settings",
+        JSON.stringify({
+          version: 1,
+          state: { language: "ru", autoSync: false },
+        }),
+      );
+    });
+    await page.reload();
+  }
+
   await expect(
     page.getByRole("heading", { name: "На твоей волне." }),
   ).toBeVisible({ timeout: 30000 });

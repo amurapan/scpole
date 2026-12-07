@@ -59,6 +59,14 @@ public class PoleAudioPlugin extends Plugin {
         JSArray trackIds = new JSArray();
         if (controller != null) for (int i = 0; i < controller.getMediaItemCount(); i++) trackIds.put(controller.getMediaItemAt(i).mediaId);
         result.put("trackIds", trackIds);
+        JSArray songs=new JSArray();
+        if(controller!=null)for(int i=0;i<controller.getMediaItemCount();i++){
+            var item=controller.getMediaItemAt(i);var m=item.mediaMetadata;
+            String url=item.localConfiguration==null?"":item.localConfiguration.uri.getQueryParameter("url");
+            if(url==null)url="";long now=System.currentTimeMillis();
+            songs.put(new JSObject().put("id",item.mediaId).put("title",String.valueOf(m.title)).put("artist",String.valueOf(m.artist)).put("genre",m.genre==null?"":m.genre.toString()).put("source",item.mediaId.startsWith("youtube_")?"youtube":item.mediaId.startsWith("soundcloud_")?"soundcloud":"local").put("sourceUrl",url).put("artwork",m.artworkUri==null?"":m.artworkUri.toString()).put("addedAt",now).put("updatedAt",now));
+        }
+        result.put("tracks",songs);
         result.put("index", controller == null ? 0 : Math.max(0, controller.getCurrentMediaItemIndex()));
         result.put("position", controller == null ? 0 : Math.max(0, controller.getCurrentPosition()) / 1000.0);
         long duration = controller == null ? 0 : controller.getDuration();
@@ -95,6 +103,7 @@ public class PoleAudioPlugin extends Plugin {
         error = null;
         controller.setRepeatMode(repeatMode(call.getString("repeat", "off")));
         controller.setMediaItems(items, call.getInt("index", 0), (long)(call.getDouble("position", 0.0) * 1000));
+        PlaybackService.preview(call.getInt("previewSeconds",0));
         controller.prepare(); controller.play();
     }); }
     private boolean isPrivateHost(String host) {
@@ -115,11 +124,17 @@ public class PoleAudioPlugin extends Plugin {
     @PluginMethod public void seek(PluginCall call) { execute(call, () -> controller.seekTo((long)(call.getDouble("position", 0.0) * 1000))); }
     @PluginMethod public void next(PluginCall call) { execute(call, () -> { if (controller.hasNextMediaItem()) controller.seekToNextMediaItem(); else { controller.pause(); controller.seekTo(0); } }); }
     @PluginMethod public void previous(PluginCall call) { execute(call, () -> { if (controller.getCurrentPosition() > 3000 || !controller.hasPreviousMediaItem()) controller.seekTo(0); else controller.seekToPreviousMediaItem(); }); }
+    @PluginMethod public void getAudioRoute(PluginCall call){call.resolve(new JSObject().put("name",AudioProfiles.route(getContext())));}
+    @PluginMethod public void setAudioProfiles(PluginCall call){AudioProfiles.profiles=call.getObject("profiles",new JSObject());getContext().getSharedPreferences("pole-audio",0).edit().putString("profiles",AudioProfiles.profiles.toString()).apply();AudioProfiles.current="";AudioProfiles.tick(getContext());call.resolve();}
+    @PluginMethod public void configureDiscovery(PluginCall call){NativeRadio.preferences=call.getData();call.resolve();}
+    @PluginMethod public void configureAudio(PluginCall call) {
+        try {var raw=call.getArray("eq");if(raw==null||raw.length()!=10)throw new IllegalArgumentException("Нужно 10 полос");double[] gains=new double[10];for(int i=0;i<10;i++){gains[i]=raw.getDouble(i);if(!Double.isFinite(gains[i])||Math.abs(gains[i])>12)throw new IllegalArgumentException("Некорректное усиление");}NativeCrossfade.seconds=Math.max(0,Math.min(12,call.getDouble("crossfade",0.0)));PoleAudioProcessor.settings=new PoleAudioProcessor.Config(gains,call.getBoolean("eqEnabled",false),call.getBoolean("normalize",false));AudioProfiles.tick(getContext());call.resolve();}catch(Exception e){call.reject(e.getMessage());}
+    }
     @PluginMethod public void setVolume(PluginCall call) { execute(call, () -> controller.setVolume(Math.max(0, Math.min(1, call.getFloat("volume", 1f))))); }
     @PluginMethod public void setRepeat(PluginCall call) { execute(call, () -> controller.setRepeatMode(repeatMode(call.getString("repeat", "off")))); }
     @PluginMethod public void setSleep(PluginCall call) { execute(call, () -> {
         double seconds = call.getDouble("seconds", 0.0);
-        PlaybackService.scheduleSleep((long)(Math.max(0, seconds) * 1000));
+        PlaybackService.scheduleSleep(seconds<0 ? -1 : (long)(Math.max(0, seconds) * 1000));
     }); }
     @PluginMethod public void getState(PluginCall call) { getActivity().runOnUiThread(() -> {
         if (future == null) { call.resolve(state()); return; }

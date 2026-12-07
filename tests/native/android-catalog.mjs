@@ -11,7 +11,8 @@ try {
   adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
   adb("shell", "wm", "dismiss-keyguard");
   adb("shell", "am", "force-stop", "app.pole.music");
-  adb("shell", "am", "start", "-n", "app.pole.music/.MainActivity");
+  adb("shell", "am", "start", "-W", "-n", "app.pole.music/.MainActivity");
+  await new Promise((r) => setTimeout(r, 1000));
   for (let n = 0; n < 30; n++) {
     try {
       if (adb("shell", "pidof", "app.pole.music")) break;

@@ -4,4 +4,7 @@
     <string name="title_activity_main">Поле</string>
     <string name="package_name">app.pole.music</string>
     <string name="custom_url_scheme">app.pole.music</string>
+    <string name="recognition_title">Узнать музыку</string>
+    <string name="recognition_listening">Слушаем 12 секунд…</string>
+    <string name="recognition_stop">Отмена</string>
 </resources>

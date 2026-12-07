@@ -1,3 +1,5 @@
+import { AudioProfiles } from "./AudioProfiles";
+import { DeviceHandoff } from "./DeviceHandoff";
 import { localizeError, tr, getLocale } from "../core/i18n";
 import { LanguageSelect } from "./LanguageSelect";
 import { useState } from "react";
@@ -38,7 +40,7 @@ export function Equalizer() {
           <p>
             {isNative
               ? tr(
-                  "Системный аудиодвижок использует настройки звука устройства.",
+                  "10 полос в системном плеере, включая фоновое воспроизведение.",
                 )
               : tr("10 полос. Настрой звук под свои наушники.")}
           </p>
@@ -47,19 +49,48 @@ export function Equalizer() {
           aria-label={tr("Включить эквалайзер")}
           type="checkbox"
           className="switch"
-          checked={s.eqEnabled && !isNative}
-          disabled={isNative}
+          checked={s.eqEnabled}
           onChange={(e) => {
             s.set({ eqEnabled: e.target.checked });
             task(applyEqualizer);
           }}
         />
       </div>
+      <label>
+        <input
+          type="checkbox"
+          checked={s.normalize}
+          onChange={(e) => {
+            s.set({ normalize: e.target.checked });
+            task(applyEqualizer);
+          }}
+        />
+        {tr("Выравнивать громкость")}
+      </label>
+      <label>
+        {tr("Плавный переход")}: {s.crossfade} {tr("сек")}
+        <input
+          type="range"
+          min="0"
+          max="12"
+          step="1"
+          value={s.crossfade}
+          onChange={(e) => {
+            s.set({ crossfade: Number(e.target.value) });
+            task(applyEqualizer);
+          }}
+        />
+      </label>
+      <p>
+        {tr(
+          "0 — без наложения. Переход начинается, когда следующий трек подготовлен.",
+        )}
+      </p>
+      <AudioProfiles />
       <div className="preset-buttons">
         {Object.entries(EQ_PRESETS).map(([name, eq]) => (
           <button
             key={name}
-            disabled={isNative}
             className={`chip ${JSON.stringify(s.eq) === JSON.stringify(eq) ? "active" : ""}`}
             onClick={() => {
               s.set({ eq, eqEnabled: true });
@@ -84,7 +115,6 @@ export function Equalizer() {
               max="12"
               step="1"
               value={s.eq[i]}
-              disabled={isNative}
               onChange={(e) => {
                 const eq = [...s.eq];
                 eq[i] = Number(e.target.value);
@@ -352,7 +382,12 @@ export function Settings() {
           </details>
         </details>
       </section>
-      {section === "devices" && <DesktopNetwork />}
+      {section === "devices" && (
+        <>
+          <DesktopNetwork />
+          <DeviceHandoff />
+        </>
+      )}
       <section hidden={section !== "storage"} className="settings-card">
         <div className="card-heading">
           <HardDrive />
@@ -433,13 +468,16 @@ export function Settings() {
           <select
             aria-label={tr("Таймер сна")}
             value={
-              player.sleepAt
-                ? String(Math.round((player.sleepAt - Date.now()) / 60000))
-                : "0"
+              useSettings.getState().sleepEnd
+                ? "-1"
+                : player.sleepAt
+                  ? String(Math.round((player.sleepAt - Date.now()) / 60000))
+                  : "0"
             }
             onChange={(e) => setSleep(Number(e.target.value))}
           >
             <option value="0">{tr("Выключен")}</option>
+            <option value="-1">{tr("В конце трека")}</option>
             {[15, 30, 45, 60, 90].map((n) => (
               <option value={n} key={n}>
                 {n}
@@ -534,7 +572,7 @@ export function Settings() {
         </p>
       </div>
       <p className="version">
-        Pole · 1.4.0{" "}
+        Pole · 1.5.0{" "}
         <a
           href="https://github.com/amurapan/scpole/blob/main/THIRD-PARTY.md"
           target="_blank"

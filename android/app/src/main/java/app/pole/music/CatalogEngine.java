@@ -128,7 +128,7 @@ final class CatalogEngine {
             java.net.HttpURLConnection connection = (java.net.HttpURLConnection)new java.net.URL(url).openConnection();
             connection.setConnectTimeout(15000); connection.setReadTimeout(20000);
             try (var stream = connection.getInputStream()) {
-                String html = new String(stream.readNBytes(4*1024*1024), java.nio.charset.StandardCharsets.UTF_8);
+                String html = new String(BoundedInput.read(stream,4*1024*1024), java.nio.charset.StandardCharsets.UTF_8);
                 var matcher = java.util.regex.Pattern.compile("<script[^>]+id=\"__NEXT_DATA__\"[^>]*>([\\s\\S]*?)</script>").matcher(html);
                 if (!matcher.find()) throw new IOException("Spotify не предоставил список. Используй JSON-экспорт библиотеки.");
                 return new org.json.JSONObject().put("source","spotify").put("url",input).put("embed",new org.json.JSONObject(matcher.group(1))).toString();
@@ -144,7 +144,7 @@ final class CatalogEngine {
     static final class StreamInfo {
         final String url, mime, metadata;
         final java.util.Map<String, String> headers;
-        final long expires = System.currentTimeMillis() + 120000;
+        final long expires = System.currentTimeMillis() + 600000;
         StreamInfo(String url, String mime, java.util.Map<String, String> headers) { this(url, mime, headers, null); }
         StreamInfo(String url, String mime, java.util.Map<String, String> headers, String metadata) { this.url = url; this.mime = mime; this.headers = headers; this.metadata = metadata; }
     }

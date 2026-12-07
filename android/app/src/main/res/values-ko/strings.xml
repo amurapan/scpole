@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app_name">Pole</string><string name="title_activity_main">Pole</string></resources>
+<resources><string name="app_name">Pole</string><string name="title_activity_main">Pole</string>    <string name="recognition_title">음악 배우기</string>
+    <string name="recognition_listening">12초 동안 들어보세요...</string>
+    <string name="recognition_stop">취소</string>
+</resources>

@@ -2,6 +2,8 @@ import "fake-indexeddb/auto";
 import { it, expect, vi } from "vitest";
 const native = vi.hoisted(() => ({
   setQueue: vi.fn(async () => {}),
+  configureDiscovery: vi.fn(async () => {}),
+  configureAudio: vi.fn(async () => {}),
   setVolume: vi.fn(async () => {}),
   pause: vi.fn(async () => {}),
   addListener: vi.fn(async () => ({ remove: async () => {} })),
