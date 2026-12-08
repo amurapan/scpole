@@ -872,13 +872,13 @@ input[type="checkbox"] {
 }
 @media (max-width: 760px) {
   .mobile-nav {
-    height: calc(80px + env(safe-area-inset-bottom));
+    height: calc(80px + var(--pole-inset-bottom));
   }
   .mobile-nav button {
     font-size: 11px;
   }
   .player-bar {
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(88px + var(--pole-inset-bottom));
     border: 0;
     border-radius: 20px;
     left: 12px;
@@ -886,7 +886,7 @@ input[type="checkbox"] {
     box-shadow: 0 2px 8px #0002;
   }
   .app {
-    padding-bottom: calc(180px + env(safe-area-inset-bottom));
+    padding-bottom: calc(180px + var(--pole-inset-bottom));
   }
   .main-content {
     padding-bottom: 28px;

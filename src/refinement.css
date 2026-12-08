@@ -278,8 +278,8 @@
   border-radius: 2px;
 }
 .expanded-player {
-  padding: max(24px, env(safe-area-inset-top)) clamp(24px, 6vw, 90px)
-    max(28px, env(safe-area-inset-bottom));
+  padding: max(24px, var(--pole-inset-top)) clamp(24px, 6vw, 90px)
+    max(28px, var(--pole-inset-bottom));
   background: radial-gradient(
     ellipse at 20% 15%,
     color-mix(in srgb, var(--md-primary) 18%, var(--bg)),
@@ -527,8 +527,8 @@
     bottom: 1px;
   }
   .expanded-player {
-    padding: max(18px, env(safe-area-inset-top)) 26px
-      max(24px, env(safe-area-inset-bottom));
+    padding: max(18px, var(--pole-inset-top)) 26px
+      max(24px, var(--pole-inset-bottom));
   }
   .expanded-layout {
     display: block;
@@ -587,7 +587,7 @@
   justify-self: end;
 }
 .app:has(.expanded-player) > .toast {
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: max(18px, var(--pole-inset-bottom));
 }
 .collection-lab {
   display: grid;

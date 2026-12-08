@@ -1,6 +1,7 @@
 import { PlaybackTimeline } from "./PlaybackTimeline";
 import { VirtualRows } from "./VirtualRows";
 import { usePlaybackView } from "../core/playback-view";
+import { useBackHandler } from "../core/back-navigation";
 const TrackTools = lazy(() =>
   import("./TrackTools").then((m) => ({ default: m.TrackTools })),
 );
@@ -67,6 +68,8 @@ export function Player({
   const touch = useRef<{ x: number; y: number } | null>(null);
   const [alternatives, setAlternatives] = useState(false);
   const s = usePlaybackView();
+  useBackHandler(() => s.set({ queueOpen: false }), s.queueOpen && !s.expanded);
+  useBackHandler(() => s.set({ expanded: false }), s.expanded);
   const prefs = useSettings();
   const track = s.queue[s.index];
   const stored = useLiveQuery(

@@ -79,6 +79,7 @@ jobs:
           script: |
             adb install android/app/build/outputs/apk/debug/app-debug.apk
             ANDROID_SERIAL=emulator-5554 POLE_RESET_TEST_LIBRARY=1 node tests/native/android.mjs
+            ANDROID_SERIAL=emulator-5554 node tests/native/layout.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: pole-android-debug

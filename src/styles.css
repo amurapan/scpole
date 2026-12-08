@@ -1,4 +1,18 @@
 :root {
+  /* Capacitor supplies zero when the native view already consumes the inset. */
+  --pole-inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --pole-inset-right: var(
+    --safe-area-inset-right,
+    env(safe-area-inset-right, 0px)
+  );
+  --pole-inset-bottom: var(
+    --safe-area-inset-bottom,
+    env(safe-area-inset-bottom, 0px)
+  );
+  --pole-inset-left: var(
+    --safe-area-inset-left,
+    env(safe-area-inset-left, 0px)
+  );
   font-family:
     "Manrope Variable",
     -apple-system,
@@ -1648,7 +1662,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   overflow: auto;
-  padding: 30px 24px calc(35px + env(safe-area-inset-bottom));
+  padding: 30px 24px calc(35px + var(--pole-inset-bottom));
 }
 .expanded-heading {
   display: flex;
@@ -2592,8 +2606,8 @@ kbd {
     padding-bottom: 170px;
   }
   .topbar {
-    height: calc(72px + env(safe-area-inset-top));
-    padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+    height: calc(72px + var(--pole-inset-top));
+    padding: calc(14px + var(--pole-inset-top)) 20px 14px;
     border-bottom: 0;
     gap: 10px;
   }
@@ -2786,8 +2800,8 @@ kbd {
     left: 0;
     right: 0;
     z-index: 60;
-    height: calc(62px + env(safe-area-inset-bottom));
-    padding: 5px 9px calc(5px + env(safe-area-inset-bottom));
+    height: calc(62px + var(--pole-inset-bottom));
+    padding: 5px 9px calc(5px + var(--pole-inset-bottom));
     background: var(--sidebar);
     border-top: 1px solid var(--line);
     justify-content: space-around;
@@ -2807,7 +2821,7 @@ kbd {
   }
   .player-bar {
     height: 66px;
-    bottom: calc(62px + env(safe-area-inset-bottom));
+    bottom: calc(62px + var(--pole-inset-bottom));
     left: 9px;
     right: 9px;
     border: 1px solid var(--line);
@@ -2887,7 +2901,7 @@ kbd {
   .player-error {
     left: 12px;
     right: 12px;
-    bottom: calc(140px + env(safe-area-inset-bottom));
+    bottom: calc(140px + var(--pole-inset-bottom));
     font-size: 10px;
     padding: 10px;
     gap: 8px;
@@ -2896,8 +2910,8 @@ kbd {
     font-size: 9px;
   }
   .queue-panel {
-    top: env(safe-area-inset-top);
-    bottom: calc(136px + env(safe-area-inset-bottom));
+    top: var(--pole-inset-top);
+    bottom: calc(136px + var(--pole-inset-bottom));
     width: 100%;
     padding: 25px 20px;
     border-left: 0;
@@ -2915,7 +2929,7 @@ kbd {
     font-size: 10px;
   }
   .toast {
-    bottom: calc(144px + env(safe-area-inset-bottom));
+    bottom: calc(144px + var(--pole-inset-bottom));
     font-size: 11px;
     max-width: calc(100% - 24px);
   }
@@ -2928,7 +2942,7 @@ kbd {
   }
   .modal {
     padding: 22px;
-    max-height: calc(100dvh - 45px - env(safe-area-inset-top));
+    max-height: calc(100dvh - 45px - var(--pole-inset-top));
     border-radius: 14px;
   }
   .modal-heading h2 {
@@ -2938,7 +2952,7 @@ kbd {
     margin-bottom: 20px;
   }
   .expanded-player {
-    padding-top: calc(25px + env(safe-area-inset-top));
+    padding-top: calc(25px + var(--pole-inset-top));
     justify-content: flex-start;
   }
   .expanded-heading {
@@ -3183,7 +3197,7 @@ kbd {
     gap: 6px;
   }
   .import-status {
-    top: calc(12px + env(safe-area-inset-top));
+    top: calc(12px + var(--pole-inset-top));
     font-size: 11px;
     padding: 12px 16px;
   }

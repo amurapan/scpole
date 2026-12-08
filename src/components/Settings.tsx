@@ -33,6 +33,7 @@ import { notify, report, task } from "../core/ui";
 import { Spinner } from "./common";
 import { DesktopNetwork } from "./DesktopNetwork";
 import { validateServerAddress } from "../core/network";
+import { useBackHandler } from "../core/back-navigation";
 export function Equalizer() {
   const s = useSettings();
   return (
@@ -143,6 +144,18 @@ export function Settings() {
   const s = useSettings();
   const player = usePlaybackView();
   const [section, setSection] = useState("");
+  const sections = [
+    { id: "appearance", label: tr("Оформление и язык"), icon: Palette },
+    { id: "playback", label: tr("Звук"), icon: SlidersHorizontal },
+    { id: "storage", label: tr("Загрузки"), icon: HardDrive },
+    { id: "devices", label: tr("Устройства"), icon: Server },
+    { id: "advanced", label: tr("Дополнительно"), icon: Shield },
+  ];
+  const selectSection = (value: string) => {
+    setSection(value);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  useBackHandler(() => selectSection(""), !!section);
   const [url, setUrl] = useState(s.serverUrl);
   const [token, setToken] = useState(s.token);
   const [show, setShow] = useState(false);
@@ -171,38 +184,32 @@ export function Settings() {
   };
   return (
     <div className="settings-page">
-      <div className="page-title">
-        <span className="eyebrow">{tr("ПО-ТВОЕМУ")}</span>
-        <h1>{tr("Настройки")}</h1>
-        <p>{tr("Твоя музыка. Твои устройства. Твой звук.")}</p>
-      </div>
       {section && (
         <button
           className="text-button settings-back"
-          onClick={() => setSection("")}
+          onClick={() => selectSection("")}
         >
           <ChevronLeft size={18} />
           {tr("Настройки")}
         </button>
       )}
+      <div className="page-title">
+        <h1>
+          {sections.find((s) => s.id === section)?.label || tr("Настройки")}
+        </h1>
+      </div>
       <div
         hidden={!!section}
         className="settings-nav"
         role="tablist"
         aria-label={tr("Разделы настроек")}
       >
-        {[
-          { id: "appearance", label: tr("Оформление и язык"), icon: Palette },
-          { id: "playback", label: tr("Звук"), icon: SlidersHorizontal },
-          { id: "storage", label: tr("Загрузки"), icon: HardDrive },
-          { id: "devices", label: tr("Устройства"), icon: Server },
-          { id: "advanced", label: tr("Дополнительно"), icon: Shield },
-        ].map(({ id, label, icon: Icon }) => (
+        {sections.map(({ id, label, icon: Icon }) => (
           <button
             role="tab"
             aria-selected={section === id}
             key={id}
-            onClick={() => setSection(id)}
+            onClick={() => selectSection(id)}
           >
             <Icon size={19} />
             <span>{label}</span>

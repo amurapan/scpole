@@ -1,6 +1,7 @@
 import { tr } from "../core/i18n";
-import { useEffect, useRef, type ReactNode } from "react";
-import { X, Music2, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X, Music2, LoaderCircle, MoreHorizontal } from "lucide-react";
+import { useBackHandler } from "../core/back-navigation";
 import { safeArtwork, type Track } from "../core/model";
 export function Cover({
   track,
@@ -73,6 +74,7 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
 }) {
+  useBackHandler(onClose);
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -144,6 +146,48 @@ export function Modal({
         {children}
       </div>
     </div>
+  );
+}
+export function LibraryMenu({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    if (ref.current) ref.current.open = false;
+  };
+  useBackHandler(close, open);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) close();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        close();
+        ref.current?.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <details
+      className="library-more"
+      ref={ref}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest(".action-list button")) close();
+      }}
+    >
+      <summary aria-label={tr("Ещё")}>
+        <MoreHorizontal size={22} />
+        <span>{tr("Ещё")}</span>
+      </summary>
+      {children}
+    </details>
   );
 }
 export function Empty({

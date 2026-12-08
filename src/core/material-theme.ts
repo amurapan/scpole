@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSettings } from "./settings";
 import { systemPalette } from "./catalog";
 export function useMaterialTheme() {
@@ -7,6 +7,10 @@ export function useMaterialTheme() {
     seed = useSettings((s) => s.colorTheme);
   useEffect(() => {
     let cancelled = false;
+    if (Capacitor.isNativePlatform())
+      void SystemBars.setStyle({
+        style: theme === "dark" ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+      }).catch(() => {});
     document.documentElement.dataset.palette = seed || "system";
     for (const name of [
       "primary",

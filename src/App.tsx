@@ -35,6 +35,7 @@ import { SearchCache } from "./core/search-cache";
 import { usePlaylistRefresh } from "./core/playlist-refresh";
 import { fetchPlaylist, saveImportedPlaylist } from "./core/playlist-import";
 import { useMaterialTheme } from "./core/material-theme";
+import { handleBack } from "./core/back-navigation";
 import { hasBuiltInCatalog } from "./core/catalog";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -95,7 +96,7 @@ import {
   downloadTrack,
 } from "./core/api";
 import { useUI, task, notify, report } from "./core/ui";
-import { Cover, Modal, Empty, Spinner } from "./components/common";
+import { Cover, Modal, Empty, Spinner, LibraryMenu } from "./components/common";
 import { TrackList, type TrackAction } from "./components/TrackList";
 import { Player } from "./components/Player";
 import { useAutoSync } from "./core/auto-sync";
@@ -266,6 +267,28 @@ export default function App() {
     setView(v);
     setGroup(null);
   };
+  const navigateBack = useRef(() => {});
+  navigateBack.current = () => {
+    if (handleBack()) return;
+    if (group) setGroup(null);
+    else if (view === "home") void NativeApp.minimizeApp();
+    else if (
+      ["favorites", "offline", "collection", "recap", "room"].includes(view) ||
+      view.startsWith("playlist:")
+    )
+      nav("library");
+    else if (view === "explore") nav("search");
+    else nav("home");
+  };
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") return;
+    const listener = NativeApp.addListener("backButton", () =>
+      navigateBack.current(),
+    );
+    return () => {
+      void listener.then((l) => l.remove());
+    };
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = prefs.theme;
   }, [prefs.theme]);
@@ -613,13 +636,18 @@ export default function App() {
             onSubmit={(e) => {
               e.preventDefault();
               doSearch();
+              if (matchMedia("(max-width: 760px)").matches)
+                searchInput.current?.blur();
             }}
           >
             <Search size={19} />
             <input
               ref={searchInput}
+              type="search"
+              enterKeyHint="search"
+              autoComplete="off"
               aria-label={tr("Поиск музыки")}
-              placeholder={tr("Трек, исполнитель или новый звук")}
+              placeholder={tr("Поиск музыки")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -716,47 +744,6 @@ export default function App() {
                   </button>
                   <Recap />
                 </>
-              )}
-              {view === "library" && !group && (
-                <div className="library-hub">
-                  <div className="library-filters">
-                    <button onClick={() => nav("favorites")}>
-                      <Heart size={17} />
-                      {tr("Любимое")}
-                    </button>
-                    <button onClick={() => nav("offline")}>
-                      <Download size={17} />
-                      {tr("Без интернета")}
-                    </button>
-                    <button onClick={() => nav("collection")}>
-                      <ListMusic size={17} />
-                      {tr("Послушать позже")}
-                    </button>
-                  </div>
-                  <details className="library-more">
-                    <summary>{tr("Ещё")}</summary>
-                    <div className="action-list">
-                      <button onClick={() => nav("collection")}>
-                        {tr("Моя коллекция")}
-                      </button>
-                      <button onClick={() => nav("room")}>
-                        {tr("Слушаем вместе")}
-                      </button>
-                      <button onClick={() => nav("recap")}>
-                        {tr("Моё Поле")}
-                      </button>
-                      <button onClick={() => open({ type: "importPlaylist" })}>
-                        {tr("Импорт плейлиста")}
-                      </button>
-                      <button onClick={() => open({ type: "link" })}>
-                        {tr("Добавить по ссылке")}
-                      </button>
-                      <button onClick={() => fileInput.current?.click()}>
-                        {tr("Выбрать файлы")}
-                      </button>
-                    </div>
-                  </details>
-                </div>
               )}
               {view === "room" && <ListeningRoom />}
               {view === "explore" && <ExploreLab onAction={onAction} />}
@@ -942,7 +929,7 @@ export default function App() {
                     </button>
                   )}
                   <div
-                    className={`collection-heading ${view === "favorites" ? "favorites-heading" : ""}`}
+                    className={`collection-heading ${view === "library" && !group ? "library-heading" : ""} ${view === "favorites" ? "favorites-heading" : ""}`}
                   >
                     <div
                       className={`collection-icon ${view === "favorites" ? "liked-icon" : ""}`}
@@ -982,8 +969,54 @@ export default function App() {
                           tr(" \u00B7 сохранено на этом устройстве")}
                       </p>
                     </div>
+                    {view === "library" && !group && (
+                      <LibraryMenu>
+                        <div className="action-list">
+                          <button onClick={() => nav("collection")}>
+                            {tr("Моя коллекция")}
+                          </button>
+                          <button onClick={() => nav("room")}>
+                            {tr("Слушаем вместе")}
+                          </button>
+                          <button onClick={() => nav("recap")}>
+                            {tr("Моё Поле")}
+                          </button>
+                          <button
+                            onClick={() => open({ type: "importPlaylist" })}
+                          >
+                            {tr("Импорт плейлиста")}
+                          </button>
+                          <button onClick={() => open({ type: "link" })}>
+                            {tr("Добавить по ссылке")}
+                          </button>
+                          <button onClick={() => fileInput.current?.click()}>
+                            {tr("Выбрать файлы")}
+                          </button>
+                        </div>
+                      </LibraryMenu>
+                    )}
                   </div>
-                  <div className="collection-toolbar">
+                  {view === "library" && !group && (
+                    <div className="library-hub">
+                      <div className="library-filters">
+                        <button onClick={() => nav("favorites")}>
+                          <Heart size={17} />
+                          {tr("Любимое")}
+                        </button>
+                        <button onClick={() => nav("offline")}>
+                          <Download size={17} />
+                          {tr("Без интернета")}
+                        </button>
+                        <button onClick={() => nav("collection")}>
+                          <ListMusic size={17} />
+                          {tr("Послушать позже")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div
+                    className={`collection-toolbar ${view === "library" && !group ? "library-toolbar" : ""}`}
+                  >
                     <div className="button-row">
                       <button
                         className="round-play"

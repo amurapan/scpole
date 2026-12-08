@@ -127,7 +127,7 @@ export function DeviceHandoff() {
     }
   }
   return (
-    <section className="settings-card">
+    <section className="settings-card handoff-card">
       {scanning && (
         <QRScanner
           onClose={() => setScanning(false)}
@@ -152,17 +152,17 @@ export function DeviceHandoff() {
           }}
         />
       )}
-      <button onClick={() => setScanning(true)}>
-        {tr("Сканировать QR-код")}
-      </button>
       <h2>{tr("Продолжить на другом устройстве")}</h2>
       <p>
         {tr(
           "Оба устройства в одной Wi-Fi-сети; компьютер с Полем должен быть включён. Передаются очередь и позиция. Локальные файлы должны быть доступны на принимающем устройстве.",
         )}
       </p>
+      <button className="secondary-button" onClick={() => setScanning(true)}>
+        {tr("Сканировать QR-код")}
+      </button>
       {desktop && (
-        <button onClick={() => task(invite)}>
+        <button className="secondary-button" onClick={() => task(invite)}>
           {tr("Показать QR подключения")}
         </button>
       )}
@@ -179,7 +179,9 @@ export function DeviceHandoff() {
               "Этот код даёт доступ к личной библиотеке. Показывай только своим устройствам.",
             )}
           </p>
-          <button onClick={() => setQr("")}>{tr("Скрыть")}</button>
+          <button className="text-button" onClick={() => setQr("")}>
+            {tr("Скрыть")}
+          </button>
         </>
       )}
       <label>
@@ -198,6 +200,7 @@ export function DeviceHandoff() {
         <div>
           <p>{candidate.url}</p>
           <button
+            className="primary-button"
             onClick={() => {
               prefs.set({ serverUrl: candidate.url, token: candidate.token });
               setCandidate(null);
@@ -205,17 +208,21 @@ export function DeviceHandoff() {
           >
             {tr("Подключить моё устройство")}
           </button>
-          <button onClick={() => setCandidate(null)}>{tr("Отмена")}</button>
+          <button className="text-button" onClick={() => setCandidate(null)}>
+            {tr("Отмена")}
+          </button>
         </div>
       )}
       <div className="button-row">
         <button
+          className="secondary-button"
           disabled={busy || !player.queue.length || !prefs.serverUrl}
           onClick={() => task(() => transfer(false))}
         >
           {tr("Передать прослушивание")}
         </button>
         <button
+          className="secondary-button"
           disabled={busy || !prefs.serverUrl}
           onClick={() => task(() => transfer(true))}
         >

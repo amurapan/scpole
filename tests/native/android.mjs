@@ -51,6 +51,11 @@ try {
   adb("shell", "am", "start", "-n", activity);
   await pause(2000);
   page = await connect();
+  // A WebView can exist before React, the native bridge and Dexie are ready.
+  // Wait for an actual screen before resetting a fresh emulator's library.
+  await expect(
+    page.locator(".main-nav,.mobile-nav").filter({ visible: true }).first(),
+  ).toBeVisible({ timeout: 60000 });
   if (process.env.POLE_RESET_TEST_LIBRARY === "1") {
     await page.evaluate(async () => {
       await window.Capacitor.Plugins.PoleAudio.stop();
@@ -59,13 +64,30 @@ try {
         request.onsuccess = () => {
           const database = request.result,
             names = [...database.objectStoreNames];
-          const transaction = database.transaction(names, "readwrite");
-          for (const name of names) transaction.objectStore(name).clear();
-          transaction.oncomplete = () => {
+          if (!names.length) {
             database.close();
             resolve();
-          };
-          transaction.onerror = reject;
+            return;
+          }
+          try {
+            const transaction = database.transaction(names, "readwrite");
+            for (const name of names) transaction.objectStore(name).clear();
+            transaction.oncomplete = () => {
+              database.close();
+              resolve();
+            };
+            transaction.onerror = () => {
+              database.close();
+              reject(transaction.error);
+            };
+            transaction.onabort = () => {
+              database.close();
+              reject(transaction.error);
+            };
+          } catch (error) {
+            database.close();
+            reject(error);
+          }
         };
         request.onerror = reject;
       });
@@ -106,6 +128,9 @@ try {
   await expect(
     page.getByRole("button", { name: "Воспроизвести Alpha", exact: true }),
   ).toBeVisible({ timeout: 30000 });
+  await expect(
+    page.getByRole("button", { name: "Воспроизвести Beta", exact: true }),
+  ).toBeVisible({ timeout: 30000 });
   await page.getByLabel("Сортировка треков").selectOption("title");
   await page
     .getByRole("button", { name: "Воспроизвести Alpha", exact: true })
@@ -116,6 +141,7 @@ try {
   await expect
     .poll(async () => (await nativeState()).position)
     .toBeGreaterThan(0.5);
+  await expect.poll(async () => (await nativeState()).trackIds.length).toBe(2);
   console.log("PASS: native import and ExoPlayer playback");
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   adb("shell", "input", "keyevent", "KEYCODE_SLEEP");

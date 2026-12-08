@@ -6,6 +6,9 @@ const config: CapacitorConfig = {
   android: { backgroundColor: "#101210" },
   ios: { backgroundColor: "#101210", contentInset: "never" },
   server: { androidScheme: "https" },
-  plugins: { CapacitorHttp: { enabled: true } },
+  plugins: {
+    CapacitorHttp: { enabled: true },
+    SystemBars: { insetsHandling: "css", initialViewportFitValueHint: "cover" },
+  },
 };
 export default config;

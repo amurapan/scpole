@@ -35,7 +35,9 @@ test("all 15 languages switch without reload, persist, and fit mobile/desktop", 
       code === "ar" ? "rtl" : "ltr",
     );
     const d = dictionary(code);
-    await expect(page.locator(".settings-page h1")).toHaveText(d["Настройки"]);
+    await expect(page.locator(".settings-page h1")).toHaveText(
+      d["Оформление и язык"],
+    );
     await expect(page.locator(".now-playing strong")).toHaveText("Field");
     expect(
       await page.evaluate(
