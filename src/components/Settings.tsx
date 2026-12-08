@@ -34,6 +34,7 @@ import { Spinner } from "./common";
 import { DesktopNetwork } from "./DesktopNetwork";
 import { validateServerAddress } from "../core/network";
 import { useBackHandler } from "../core/back-navigation";
+import { version as appVersion } from "../../package.json";
 export function Equalizer() {
   const s = useSettings();
   return (
@@ -609,7 +610,7 @@ export function Settings() {
         </div>
       )}
       <p className="version">
-        Pole · 1.6.0{" "}
+        Pole · {appVersion}{" "}
         <a
           href="https://github.com/amurapan/scpole/blob/main/THIRD-PARTY.md"
           target="_blank"

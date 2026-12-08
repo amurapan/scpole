@@ -762,7 +762,7 @@
     .eq-content,
     .modal
   )
-  input[type="checkbox"] {
+  input[type="checkbox"]:not(.switch) {
   width: 20px;
   height: 20px;
   flex-shrink: 0;

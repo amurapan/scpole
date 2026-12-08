@@ -155,6 +155,8 @@ test("settings and dialogs stay inside safe areas and Back dismisses the top sur
   await expect(page.locator(".settings-nav")).toBeVisible();
   await page.getByRole("tab", { name: "Звук", exact: true }).click();
   const slider = page.locator(".eq-content > label > input[type=range]");
+  const toggle = await page.getByLabel("Включить эквалайзер").boundingBox();
+  expect(toggle!.width).toBeGreaterThan(toggle!.height * 1.5);
   expect(
     await slider.evaluate((el) => getComputedStyle(el).backgroundSize),
   ).toBe("100% 4px");
