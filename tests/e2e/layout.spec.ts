@@ -249,6 +249,9 @@ test("landscape player controls and the queue remain visible above system naviga
     .click();
   const player = page.locator(".expanded-player");
   await expect(player).toBeVisible();
+  await player.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished)),
+  );
   const play = await player.locator(".play-button").boundingBox();
   expect(play!.y + play!.height).toBeLessThanOrEqual(360 - 24);
   await player

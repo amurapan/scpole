@@ -824,7 +824,26 @@ html {
     margin-top: 16px;
   }
 }
-@media (max-height: 500px) and (min-width: 600px) and (max-width: 1000px) {
+@media (max-height: 500px) and (max-width: 760px) {
+  .queue-panel {
+    padding-top: calc(8px + var(--pole-inset-top));
+    padding-bottom: calc(8px + var(--pole-inset-bottom));
+  }
+  .queue-panel > .section-heading {
+    margin-bottom: 4px;
+  }
+  .queue-panel .room-entry {
+    margin: 4px 0;
+    min-height: 36px;
+  }
+  .queue-meta {
+    padding-bottom: 8px;
+  }
+  .queue-tracks {
+    margin-top: 8px;
+  }
+}
+@media (max-height: 500px) and (min-width: 480px) and (max-width: 1000px) {
   .expanded-player {
     padding: calc(8px + var(--pole-inset-top))
       calc(24px + var(--pole-inset-right)) calc(8px + var(--pole-inset-bottom))

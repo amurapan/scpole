@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { normalizeProviderUrl, trackSchema, type Track } from "./model";
 import { useSettings } from "./settings";
 interface CatalogPlugin {
+  setSystemSurface(options: { color: string }): Promise<void>;
   warm(options: { url: string }): Promise<void>;
   getPalette(options: { dark: boolean }): Promise<{
     colors: Record<string, string>;
@@ -30,6 +31,9 @@ interface CatalogPlugin {
   cancel(options: { requestId: string }): Promise<void>;
 }
 const native = registerPlugin<CatalogPlugin>("PoleCatalog");
+export function setSystemSurface(color: string) {
+  return native.setSystemSurface({ color });
+}
 export const androidCatalog = () => Capacitor.getPlatform() === "android";
 type Connection = {
   serverUrl: string;

@@ -57,6 +57,15 @@ try {
   };
   const back = () => adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await page
+    .locator(".topbar-actions")
+    .getByRole("button", { name: "Настройки", exact: true })
+    .click();
+  await page
+    .getByRole("tab", { name: "Оформление и язык", exact: true })
+    .click();
+  await page.getByLabel("Тёмная тема").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page
     .locator(".mobile-nav")
     .getByRole("button", { name: "Моя музыка", exact: true })
     .click();
@@ -160,7 +169,17 @@ try {
     .click();
   await shot("queue-landscape");
   const queue = await page.locator(".queue-tracks").boundingBox();
-  if (queue.height < 72) throw Error("Landscape queue has no room for a track");
+  if (queue.height < 72)
+    throw Error(
+      "Landscape queue has no room for a track: " +
+        JSON.stringify({
+          queue,
+          viewport: await page.evaluate(() => ({
+            width: innerWidth,
+            height: innerHeight,
+          })),
+        }),
+    );
   back();
   await expect(page.locator(".queue-panel")).toHaveCount(0);
   console.log("PASS: rotated Android player and queue remain usable");

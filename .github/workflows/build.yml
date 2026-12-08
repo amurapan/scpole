@@ -81,6 +81,14 @@ jobs:
             ANDROID_SERIAL=emulator-5554 POLE_RESET_TEST_LIBRARY=1 node tests/native/android.mjs
             ANDROID_SERIAL=emulator-5554 node tests/native/layout.mjs
       - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pole-android-ui-diagnostics
+          include-hidden-files: true
+          path: |
+            .tools/native-layout-1.6.1/*.png
+            test-results/android-native.png
+      - uses: actions/upload-artifact@v4
         with:
           name: pole-android-debug
           path: android/app/build/outputs/apk/debug/*.apk

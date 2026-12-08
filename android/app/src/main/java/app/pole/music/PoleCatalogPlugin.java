@@ -52,6 +52,16 @@ public class PoleCatalogPlugin extends Plugin {
         }
         call.resolve(new JSObject().put("colors",colors));
     }
+    @PluginMethod public void setSystemSurface(PluginCall call) {
+        String value = call.getString("color", "");
+        if (!value.matches("#[a-fA-F0-9]{6}")) { call.reject("Invalid surface color"); return; }
+        int color = android.graphics.Color.parseColor(value);
+        getActivity().runOnUiThread(() -> {
+            ((MainActivity) getActivity()).applySystemSurface(color);
+            getContext().getSharedPreferences("pole-ui", 0).edit().putInt("surface", color).apply();
+            call.resolve();
+        });
+    }
     @PluginMethod public void cancel(PluginCall call) { CatalogEngine.cancel(call.getString("requestId", "")); call.resolve(); }
     @Override protected void handleOnDestroy() { workers.shutdownNow(); }
 }
