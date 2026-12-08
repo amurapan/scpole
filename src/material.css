@@ -414,7 +414,7 @@ input[type="range"],
 input[type="checkbox"] {
   accent-color: var(--md-primary);
 }
-input[type="checkbox"] {
+input[type="checkbox"]:not(.switch) {
   width: 20px;
   height: 20px;
 }

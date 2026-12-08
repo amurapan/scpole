@@ -135,9 +135,20 @@ try {
   await expect
     .poll(() => page.evaluate(() => innerHeight))
     .toBeLessThan(fullHeight - 100);
+  const keyboardHeight = await page.evaluate(() => innerHeight);
   await shot("search-keyboard");
   back();
-  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(fullHeight);
+  // Some Android images reveal a navigation bar after dismissing the first
+  // keyboard. Verify the IME and recovered space instead of assuming identical
+  // system-bar visibility before and after input.
+  await expect
+    .poll(() =>
+      /mInputShown=false/.test(adb("shell", "dumpsys", "input_method")),
+    )
+    .toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => innerHeight))
+    .toBeGreaterThan(keyboardHeight + 100);
   await expect(
     page.getByRole("heading", { name: "Поиск", exact: true }),
   ).toBeVisible();
