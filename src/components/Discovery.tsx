@@ -1,3 +1,4 @@
+import { samples } from "../core/sampler";
 import { tr } from "../core/i18n";
 import {
   ArrowUpRight,
@@ -80,10 +81,16 @@ export function Discovery({ onSearch }: { onSearch: (query: string) => void }) {
         </div>
       </div>
       <div className="genre-grid">
-        {genres.map(({ name, query, color, icon: Icon }) => (
+        {genres.map(({ name, query, color, icon: Icon }, i) => (
           <button
             key={query}
-            style={{ backgroundColor: color }}
+            style={{
+              backgroundColor: color,
+              backgroundImage:
+                i < 6
+                  ? `linear-gradient(110deg,#090d0ec7,#10141638),url("${samples[[4, 5, 1, 2, 0, 3][i]].cover}")`
+                  : undefined,
+            }}
             onClick={() => onSearch(query)}
           >
             <span>{name}</span>

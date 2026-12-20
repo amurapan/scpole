@@ -26,7 +26,7 @@ public class PlaybackService extends MediaSessionService {
     private androidx.media3.exoplayer.RenderersFactory renderersFactory;
     private final NativeRadio radio=new NativeRadio();
     private final Handler statsHandler = new Handler(Looper.getMainLooper());
-    private final Runnable statsTick = new Runnable() { @Override public void run() { if (session != null) {ListeningStats.sample(PlaybackService.this, session.getPlayer());if(!previewTick(session.getPlayer()))radio.tick(PlaybackService.this,session.getPlayer(),statsHandler);AudioProfiles.tick(PlaybackService.this);warmNext();} statsHandler.postDelayed(this, 1000); } };
+    private final Runnable statsTick = new Runnable() { @Override public void run() { if (session != null) {ListeningStats.sample(PlaybackService.this, session.getPlayer());NativeScrobbles.sample(PlaybackService.this,session.getPlayer());if(!previewTick(session.getPlayer()))radio.tick(PlaybackService.this,session.getPlayer(),statsHandler);AudioProfiles.tick(PlaybackService.this);warmNext();} statsHandler.postDelayed(this, 1000); } };
     private static WeakReference<PlaybackService> active = new WeakReference<>(null);
     private final Handler sleepHandler = new Handler(Looper.getMainLooper());
     private Runnable sleepTask;
@@ -99,15 +99,18 @@ public class PlaybackService extends MediaSessionService {
             }
         };
         sources=factory;renderersFactory=renderers;
+        NativeEffects.initialize(this);
         ExoPlayer player=createPlayer();
         PendingIntent activity = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         session = new MediaSession.Builder(this, player).setSessionActivity(activity).build();
         crossfade=new NativeCrossfade(statsHandler,session,()->createPlayer());
         statsHandler.post(statsTick);
     }
+    static volatile androidx.media3.common.PlaybackParameters playbackParameters=androidx.media3.common.PlaybackParameters.DEFAULT;
     private ExoPlayer createPlayer(){
         var loadControl = new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(10000,30000,350,1500).build();
         ExoPlayer player=new ExoPlayer.Builder(this,renderersFactory).setMediaSourceFactory(sources).setLoadControl(loadControl).build();
+        player.setPlaybackParameters(playbackParameters);
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);
         player.addListener(new androidx.media3.common.Player.Listener() {
             private String retriedId = "";
@@ -120,7 +123,11 @@ public class PlaybackService extends MediaSessionService {
                     if (generation == playbackGeneration && player.isPlaying()) retriedId = "";
                 }, 30000);
             }
-            @Override public void onMediaItemTransition(androidx.media3.common.MediaItem item, int reason) { ListeningStats.transition(); }
+            @Override public void onMediaItemTransition(androidx.media3.common.MediaItem item, int reason) {
+                boolean primary=session==null||session.getPlayer()==player;
+                if(primary){ListeningStats.transition();NativeScrobbles.transition();}
+                NativeEffects.apply(player,primary);
+            }
             @Override public void onPlayerError(androidx.media3.common.PlaybackException error) {
                 var item = player.getCurrentMediaItem();
                 android.util.Log.i("PolePlayback", "Playback error " + error.errorCode + ", ready=" + player.getPlayWhenReady() + ", source=" + (item == null || item.localConfiguration == null ? "none" : item.localConfiguration.uri.getScheme()));

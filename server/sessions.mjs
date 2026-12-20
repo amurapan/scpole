@@ -19,6 +19,13 @@ export function createSessions(now = Date.now) {
     voting: r.voting,
     queue: r.queue.map(({ votes, ...i }) => ({ ...i, votes: votes.size })),
     revision: r.revision,
+    public: r.public,
+    serverTime: now(),
+    playback: r.playback,
+    participants: [...r.participants.values()]
+      .filter((p) => now() - p.seen < 30000)
+      .map(({ seen, ...p }) => p),
+    messages: r.messages.slice(-100),
   });
   return {
     create(name) {
@@ -34,9 +41,71 @@ export function createSessions(now = Date.now) {
         queue: [],
         revision: 0,
         handoff: null,
+        public: false,
+        playback: null,
+        participants: new Map(),
+        messages: [],
       };
       rooms.set(room.id, room);
       return { ...publicRoom(room), secret: room.secret };
+    },
+    list() {
+      prune();
+      return [...rooms.values()]
+        .filter((r) => r.public)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          count: [...r.participants.values()].filter(
+            (p) => now() - p.seen < 30000,
+          ).length,
+        }));
+    },
+    joinPublic(id) {
+      const r = get(id);
+      if (!r.public) throw Error("Комната приватная");
+      return { ...publicRoom(r), secret: r.secret };
+    },
+    heartbeat(id, secret, guest, name, publicKey) {
+      const r = get(id);
+      if (secret !== r.secret) throw Error("Неверный код комнаты");
+      for (const [key, p] of r.participants)
+        if (now() - p.seen > 30000) r.participants.delete(key);
+      if (!r.participants.has(guest) && r.participants.size >= 10)
+        throw Error("В комнате уже 10 участников");
+      r.participants.set(guest, {
+        id: guest,
+        name: (name ?? r.participants.get(guest)?.name ?? "Слушатель").slice(
+          0,
+          40,
+        ),
+        publicKey: (
+          publicKey ??
+          r.participants.get(guest)?.publicKey ??
+          ""
+        ).slice(0, 1000),
+        seen: now(),
+      });
+      return publicRoom(r);
+    },
+    message(id, secret, guest, message) {
+      const r = get(id);
+      if (secret !== r.secret || !r.participants.has(guest))
+        throw Error("Войди в комнату");
+      const previous = r.messages.findLast((m) => m.sender === guest);
+      if (previous && now() - previous.at < 500)
+        throw Error("Подожди перед следующим сообщением");
+      const item = { id: randomUUID(), sender: guest, at: now(), ...message };
+      r.messages.push(item);
+      r.messages = r.messages.slice(-200);
+      r.revision++;
+      return publicRoom(r);
+    },
+    playback(id, value) {
+      const r = get(id);
+      r.playback = { ...value, at: now() };
+      r.revision++;
+      return publicRoom(r);
     },
     access(id, secret) {
       const r = get(id);
@@ -78,6 +147,7 @@ export function createSessions(now = Date.now) {
       if (action === "limit")
         r.limit = Math.max(1, Math.min(10, Number(value) || 3));
       if (action === "voting") r.voting = !!value;
+      if (action === "public") r.public = !!value;
       r.revision++;
       return publicRoom(r);
     },

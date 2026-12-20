@@ -1,0 +1,217 @@
+.reel-track {
+  height: 198svh;
+  position: relative;
+  color: var(--ink);
+  background: var(--paper);
+  scroll-margin-top: -67svh;
+}
+.reel {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: clip;
+  isolation: isolate;
+  --rim: inset(7.5% 4% round 24px);
+  --axis: 40%;
+  --button-width: clamp(92px, 11.5vw, 210px);
+  --type: clamp(44px, min(8.4vw, 15.5svh), 200px);
+  --shift: 0;
+  --button: 1;
+  --hint: 1;
+}
+.cable,
+.reel-slice,
+.screen-image,
+.reel canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cable {
+  transform: translateY(calc(16% - var(--flow, 1) * 36%));
+  opacity: var(--wire, 0);
+}
+.cable path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--draw, 1));
+}
+.screen-image,
+.reel-light {
+  clip-path: var(--rim);
+}
+.screen-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 80% 50%;
+  filter: brightness(0.8);
+}
+.reel[data-webgl] .screen-image {
+  visibility: hidden;
+}
+.reel:not([data-webgl]) canvas {
+  visibility: hidden;
+}
+.reel-type {
+  position: absolute;
+  top: calc(50% + var(--shift) * 17%);
+  transform: translateY(-50%);
+  width: 100%;
+  text-transform: uppercase;
+  font-size: var(--type);
+  font-weight: 490;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  display: grid;
+  grid-template-columns: var(--axis) 1fr;
+  gap: 0;
+}
+.reel-type span:first-child {
+  justify-self: end;
+  padding-right: calc(var(--button-width) * 0.73);
+}
+.reel-type span:last-child {
+  padding-left: calc(var(--button-width) * 0.73);
+}
+.reel-light {
+  color: white;
+}
+.pick-files {
+  position: absolute;
+  left: var(--axis);
+  top: calc(50% + var(--shift) * 17%);
+  width: var(--button-width);
+  height: calc(var(--button-width) * 0.61);
+  transform: translate(-50%, -50%);
+  outline-offset: 7px;
+  border-radius: 100px;
+}
+.pick-icon {
+  background: #fff;
+  display: grid;
+  place-items: center;
+  color: #191b22;
+  width: 100%;
+  height: 100%;
+  border-radius: 100px;
+  opacity: var(--button);
+  transform: scale(calc(0.5 + 0.5 * var(--button)));
+  transition:
+    background 0.25s,
+    color 0.25s;
+}
+.pick-icon svg {
+  width: 30%;
+  height: auto;
+  stroke-width: 1.7;
+  transition: transform 0.35s var(--ease);
+}
+.pick-label {
+  display: block;
+  position: absolute;
+  text-align: center;
+  width: max-content;
+  font-size: clamp(15px, 1.24vw, 22px);
+  font-weight: 650;
+  left: 50%;
+  top: calc(100% + 1.8svh);
+  transform: translateX(-50%);
+  color: white;
+  opacity: var(--label, 1);
+  text-shadow: 0 1px 12px #090c16a6;
+}
+.reel[data-drag="true"] .pick-icon,
+.pick-files:focus-visible .pick-icon,
+.pick-files:hover .pick-icon {
+  background: #344fec;
+  color: #fff;
+  opacity: 1;
+}
+.pick-files:hover .pick-icon svg {
+  transform: scale(1.13);
+}
+.reel p {
+  position: absolute;
+  bottom: 13%;
+  left: 50%;
+  color: #fff;
+  opacity: var(--hint);
+  transform: translateX(-50%);
+  text-align: center;
+  width: 78%;
+  font-size: clamp(14px, 1.1vw, 19px);
+  max-width: 60ch;
+  pointer-events: none;
+}
+.reel[data-drag="true"] .pick-label,
+.pick-files:focus-visible .pick-label {
+  opacity: 1;
+}
+.reel[data-drag="true"] .pick-label {
+  background: #344fec;
+  border-radius: 0.5em;
+  padding: 6px 12px;
+}
+@media (max-aspect-ratio: 94/100), (max-width: 640px) and (min-height: 520px) {
+  .reel {
+    --axis: 50%;
+    --button-width: clamp(90px, 23vw, 142px);
+    --type: min(15.4vw, 12svh);
+  }
+  .reel-type {
+    grid-template-columns: 100%;
+    text-align: center;
+    gap: calc(var(--button-width) * 0.94);
+  }
+  .reel-type span:first-child,
+  .reel-type span:last-child {
+    justify-self: center;
+    padding: 0;
+  }
+  .pick-label {
+    top: calc(100% + var(--type) + var(--button-width) * 0.47);
+  }
+  .reel p {
+    font-size: 13px;
+    bottom: 12%;
+    max-width: 30ch;
+  }
+  .cable path {
+    stroke-width: 48px;
+  }
+}
+@media (min-aspect-ratio: 2/1) {
+  .reel {
+    --axis: 38%;
+    --type: min(8vw, 15.5svh);
+  }
+}
+@media (max-height: 540px) {
+  .reel p {
+    display: none;
+  }
+  .reel {
+    --button-width: min(12vw, 23svh);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel-track {
+    height: auto;
+    scroll-margin-top: 0;
+  }
+  .reel {
+    position: relative;
+  }
+  .reel canvas,
+  .reel .cable {
+    display: none;
+  }
+  .reel[data-webgl] .screen-image {
+    visibility: visible;
+  }
+  .pick-files:hover .pick-icon svg {
+    transform: none;
+  }
+}

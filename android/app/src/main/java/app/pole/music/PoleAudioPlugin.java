@@ -102,6 +102,7 @@ public class PoleAudioPlugin extends Plugin {
         List<MediaItem> items = new ArrayList<>();
         for (int i = 0; i < tracks.length(); i++) {
             JSONObject track = tracks.getJSONObject(i);
+            NativeEffects.remember(getContext(),track.getString("id"),track.optJSONObject("effects"));
             Uri uri = Uri.parse(track.getString("url"));
             if (!"https".equals(uri.getScheme()) && !"file".equals(uri.getScheme()) && !"content".equals(uri.getScheme()) && !("pole".equals(uri.getScheme()) && "audio".equals(uri.getHost())) && !("http".equals(uri.getScheme()) && isPrivateHost(uri.getHost()))) throw new IllegalArgumentException("Нужен HTTPS или локальный аудиофайл");
             MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist")).setGenre(track.optString("genre"));
@@ -137,8 +138,13 @@ public class PoleAudioPlugin extends Plugin {
     @PluginMethod public void setAudioProfiles(PluginCall call){AudioProfiles.profiles=call.getObject("profiles",new JSObject());getContext().getSharedPreferences("pole-audio",0).edit().putString("profiles",AudioProfiles.profiles.toString()).apply();AudioProfiles.current="";AudioProfiles.tick(getContext());call.resolve();}
     @PluginMethod public void configureDiscovery(PluginCall call){NativeRadio.preferences=call.getData();call.resolve();}
     @PluginMethod public void configureAudio(PluginCall call) {
-        try {var raw=call.getArray("eq");if(raw==null||raw.length()!=10)throw new IllegalArgumentException("Нужно 10 полос");double[] gains=new double[10];for(int i=0;i<10;i++){gains[i]=raw.getDouble(i);if(!Double.isFinite(gains[i])||Math.abs(gains[i])>12)throw new IllegalArgumentException("Некорректное усиление");}NativeCrossfade.seconds=Math.max(0,Math.min(12,call.getDouble("crossfade",0.0)));PoleAudioProcessor.settings=new PoleAudioProcessor.Config(gains,call.getBoolean("eqEnabled",false),call.getBoolean("normalize",false));AudioProfiles.tick(getContext());call.resolve();}catch(Exception e){call.reject(e.getMessage());}
+        try {NativeEffects.defaults(getContext(),call.getObject("defaultEffects"));NativeEffects.remember(getContext(),call.getString("trackId"),call.getObject("trackEffects"));var raw=call.getArray("eq");if(raw==null||raw.length()!=10)throw new IllegalArgumentException("Нужно 10 полос");double[] gains=new double[10];for(int i=0;i<10;i++){gains[i]=raw.getDouble(i);if(!Double.isFinite(gains[i])||Math.abs(gains[i])>12)throw new IllegalArgumentException("Некорректное усиление");}NativeCrossfade.seconds=Math.max(0,Math.min(12,call.getDouble("crossfade",0.0)));PoleAudioProcessor.settings=new PoleAudioProcessor.Config(gains,call.getBoolean("eqEnabled",false),call.getBoolean("normalize",false));PoleAudioProcessor.preampDb=clamp(call.getDouble("preamp",0.0),-24,12);PoleAudioProcessor.autoPreamp=call.getBoolean("autoPreamp",true);
+        PoleAudioProcessor.reverb=clamp(call.getDouble("reverb",0.0),0,1);PoleAudioProcessor.room=clamp(call.getDouble("room",1.5),.1,5);PoleAudioProcessor.spatial=clamp(call.getDouble("spatial",0.0),0,1);PoleAudioProcessor.bassDb=clamp(call.getDouble("bass",0.0),0,12);
+        final float rate=(float)clamp(call.getDouble("rate",1.0),.5,2),pitch=(float)Math.pow(2,clamp(call.getDouble("pitch",0.0),-12,12)/12);
+        PlaybackService.playbackParameters=new androidx.media3.common.PlaybackParameters(rate,pitch);
+        AudioProfiles.tick(getContext());execute(call,()->controller.setPlaybackParameters(PlaybackService.playbackParameters));}catch(Exception e){call.reject(e.getMessage());}
     }
+    private static double clamp(double x,double min,double max){return Double.isFinite(x)?Math.max(min,Math.min(max,x)):min;}
     @PluginMethod public void setVolume(PluginCall call) { execute(call, () -> controller.setVolume(Math.max(0, Math.min(1, call.getFloat("volume", 1f))))); }
     @PluginMethod public void setRepeat(PluginCall call) { execute(call, () -> controller.setRepeatMode(repeatMode(call.getString("repeat", "off")))); }
     @PluginMethod public void setSleep(PluginCall call) { execute(call, () -> {
@@ -150,6 +156,9 @@ public class PoleAudioPlugin extends Plugin {
         future.addListener(() -> { try { controller = future.get(); call.resolve(state(true)); } catch (Exception e) { call.reject("Системный плеер недоступен"); } }, ContextCompat.getMainExecutor(getContext()));
     }); }
     @PluginMethod public void getPlaybackTimings(PluginCall call) { call.resolve(new JSObject().put("samples", PlaybackTrace.read())); }
+    @PluginMethod public void configureScrobbling(PluginCall call){NativeScrobbles.configure(getContext(),call.getBoolean("listenbrainz",false),call.getBoolean("lastfm",false));call.resolve();}
+    @PluginMethod public void getScrobbles(PluginCall call){call.resolve(new JSObject().put("records",NativeScrobbles.read(getContext())));}
+    @PluginMethod public void acknowledgeScrobbles(PluginCall call){try{NativeScrobbles.acknowledge(getContext(),call.getArray("ids",new JSArray()));call.resolve();}catch(Exception e){call.reject(e.getMessage());}}
     @PluginMethod public void getListening(PluginCall call) {
         try { call.resolve(new JSObject().put("records", ListeningStats.read(getContext()))); }
         catch (Exception error) { call.reject("Не удалось прочитать статистику"); }

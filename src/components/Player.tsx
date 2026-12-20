@@ -1,3 +1,8 @@
+import { Mark } from "./Mark";
+import { playerOrder } from "./PlayerLayout";
+import { TrackVideo } from "./TrackVideo";
+import { desktopIntegrations } from "../core/integrations";
+import { Lyrics } from "./Lyrics";
 import { PlaybackTimeline } from "./PlaybackTimeline";
 import { VirtualRows } from "./VirtualRows";
 import { usePlaybackView } from "../core/playback-view";
@@ -34,7 +39,16 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  Children,
+  isValidElement,
+  type ReactNode,
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   togglePlay,
   next,
@@ -63,6 +77,13 @@ export function Player({
   onRoom: () => void;
 }) {
   const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    const open = () => setLyrics(true);
+    window.addEventListener("pole:lyrics", open);
+    return () => window.removeEventListener("pole:lyrics", open);
+  }, []);
+  const [video, setVideo] = useState(false);
+  const [lyrics, setLyrics] = useState(false);
   const [handoff, setHandoff] = useState(false);
   const [mounted, setMounted] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -115,9 +136,10 @@ export function Player({
       previous?.focus();
     };
   }, [s.expanded, mounted]);
-  const controls = (
+  const controlTemplate = (
     <div className="transport" dir="ltr">
       <button
+        key="shuffle"
         className={`icon-button ${prefs.shuffle ? "selected" : ""}`}
         aria-label={tr("Перемешивание")}
         aria-pressed={prefs.shuffle}
@@ -126,6 +148,7 @@ export function Player({
         <Shuffle size={17} />
       </button>
       <button
+        key="previous"
         className="icon-button"
         aria-label={tr("Предыдущий трек")}
         disabled={!track}
@@ -134,6 +157,7 @@ export function Player({
         <SkipBack size={21} fill="currentColor" />
       </button>
       <button
+        key="play"
         className="play-button"
         aria-label={
           s.busy
@@ -154,6 +178,7 @@ export function Player({
         )}
       </button>
       <button
+        key="next"
         className="icon-button"
         aria-label={tr("Следующий трек")}
         disabled={!track}
@@ -162,6 +187,7 @@ export function Player({
         <SkipForward size={21} fill="currentColor" />
       </button>
       <button
+        key="repeat"
         className={`icon-button ${prefs.repeat !== "off" ? "selected" : ""}`}
         aria-label={tr("Повтор: {0}", {
           "0":
@@ -177,9 +203,34 @@ export function Player({
       </button>
     </div>
   );
+  const controlNodes = new Map<string, ReactNode>();
+  Children.forEach(controlTemplate.props.children, (node) => {
+    if (isValidElement(node)) controlNodes.set(String(node.key), node);
+  });
+  const controls = (
+    <div className="transport" dir="ltr">
+      {playerOrder(prefs.playerOrder).map((id) => controlNodes.get(id))}
+    </div>
+  );
   const timeline = <PlaybackTimeline />;
   return (
     <>
+      {video && track && (
+        <TrackVideo
+          key={track.id}
+          track={track}
+          onClose={() => setVideo(false)}
+        />
+      )}
+      {lyrics && track && (
+        <Lyrics key={track.id} track={track} onClose={() => setLyrics(false)} />
+      )}
+      <button
+        className="mini-exit"
+        onClick={() => task(() => desktopIntegrations()!.mini())}
+      >
+        {tr("Вернуться в приложение")}
+      </button>
       <footer className="player-bar" hidden={!track}>
         <button
           className="now-playing"
@@ -210,6 +261,13 @@ export function Player({
           {timeline}
         </div>
         <div className="player-tools">
+          <button
+            className="icon-button"
+            aria-label={tr("Текст песни")}
+            onClick={() => setLyrics(true)}
+          >
+            <Music2 size={18} />
+          </button>
           <button
             className={`icon-button ${s.sleepAt ? "selected" : ""}`}
             aria-label={
@@ -460,9 +518,23 @@ export function Player({
                   </button>
                 )}
               </div>
-              {timeline}
+              <PlaybackTimeline expanded />
               {controls}
               <div className="expanded-bottom">
+                <button
+                  className="icon-button"
+                  aria-label={tr("Текст песни")}
+                  onClick={() => setLyrics(true)}
+                >
+                  <Music2 size={19} />
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={tr("Звук")}
+                  onClick={onEqualizer}
+                >
+                  <SlidersHorizontal size={19} />
+                </button>
                 <button
                   className="text-button"
                   onClick={() => {
@@ -498,7 +570,7 @@ export function Player({
             </div>
           </div>
           <span className="expanded-brand">
-            <Music2 size={15} />
+            <Mark />
             {tr("поле")}
           </span>
         </div>
@@ -506,6 +578,45 @@ export function Player({
       {menu && (
         <Modal title={tr("Плеер")} onClose={() => setMenu(false)}>
           <div className="action-list">
+            <button
+              onClick={() => {
+                setMenu(false);
+                setVideo(true);
+              }}
+            >
+              {tr("Видео к треку")}
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                s.set({ expanded: false });
+                window.dispatchEvent(
+                  new CustomEvent("pole:tool", { detail: "voice" }),
+                );
+              }}
+            >
+              {tr("Голосовое управление")}
+            </button>
+            {desktopIntegrations()?.mini && (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  s.set({ expanded: false });
+                  task(() => desktopIntegrations()!.mini());
+                }}
+              >
+                {tr("Мини-плеер")}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setMenu(false);
+                setLyrics(true);
+              }}
+            >
+              <Music2 />
+              {tr("Текст песни")}
+            </button>
             <button
               onClick={() => {
                 setMenu(false);

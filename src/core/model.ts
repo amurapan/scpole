@@ -23,9 +23,38 @@ export const trackSchema = z.object({
   genre: z.string().max(200).default(""),
   liked: z.boolean().default(false),
   listenLater: z.boolean().optional(),
+  superliked: z.boolean().optional(),
+  language: z.string().max(20).optional(),
+  lyrics: z
+    .object({
+      text: z.string().max(100000),
+      offset: z.number().finite().min(-120).max(120).default(0),
+      source: z.string().max(100).default("user"),
+    })
+    .optional(),
+  videoUrl: z.string().url().max(2048).optional(),
+  effects: z
+    .object({
+      rate: z.number().min(0.5).max(2),
+      pitch: z.number().min(-12).max(12),
+      reverb: z.number().min(0).max(1),
+      room: z.number().min(0.1).max(5),
+      spatial: z.number().min(0).max(1),
+      bass: z.number().min(0).max(12),
+    })
+    .optional(),
   tags: z.array(z.string().max(80)).max(40).optional(),
   note: z.string().max(5000).optional(),
-  bookmarks: z.array(z.object({id:z.string().max(80),position:z.number().finite().nonnegative(),text:z.string().max(500)})).max(200).optional(),
+  bookmarks: z
+    .array(
+      z.object({
+        id: z.string().max(80),
+        position: z.number().finite().nonnegative(),
+        text: z.string().max(500),
+      }),
+    )
+    .max(200)
+    .optional(),
   addedAt: z.number().finite(),
   updatedAt: z.number().finite(),
   deleted: z.boolean().default(false),
@@ -35,6 +64,7 @@ export const playlistSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(1000).default(""),
   folder: z.string().max(80).optional(),
+  artwork: z.string().max(350000).optional(),
   trackIds: z.array(z.string().max(160)).max(50000),
   external: z
     .object({

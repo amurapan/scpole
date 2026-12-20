@@ -1,3 +1,7 @@
+import { sampleFor } from "./sampler";
+import { roomStream } from "./room-stream";
+import { type SoundEffects, SoundGraph } from "./sound";
+import pitchWorkletUrl from "./pitch-worklet.js?url&no-inline";
 import { takeBuffered, disposeBuffered } from "./preload";
 import { beginPlayback, playbackStage } from "./playback-metrics";
 import { rememberJourney } from "./journey";
@@ -20,6 +24,7 @@ import { streamUrl, api, warmTrack } from "./api";
 import { useSettings, EQ_FREQUENCIES } from "./settings";
 import { notify } from "./ui";
 interface NativeSong {
+  effects?: SoundEffects;
   id: string;
   url: string;
   title: string;
@@ -38,6 +43,14 @@ interface NativeState {
   error?: string;
 }
 interface NativeAudioPlugin {
+  configureScrobbling(options: {
+    listenbrainz: boolean;
+    lastfm: boolean;
+  }): Promise<void>;
+  getScrobbles(): Promise<{
+    records: import("./integrations").PendingListen[];
+  }>;
+  acknowledgeScrobbles(options: { ids: string[] }): Promise<void>;
   getAudioRoute(): Promise<{ name: string }>;
   setAudioProfiles(o: { profiles: Record<string, unknown> }): Promise<void>;
   configureDiscovery(o: {
@@ -50,6 +63,17 @@ interface NativeAudioPlugin {
     eqEnabled: boolean;
     normalize: boolean;
     crossfade: number;
+    defaultEffects: SoundEffects;
+    trackId?: string;
+    trackEffects: SoundEffects | null;
+    rate: number;
+    pitch: number;
+    preamp: number;
+    autoPreamp: boolean;
+    reverb: number;
+    room: number;
+    spatial: number;
+    bass: number;
   }): Promise<void>;
   getListening(): Promise<{
     records: ListeningDay[];
@@ -80,6 +104,7 @@ interface NativeAudioPlugin {
 export const NativeAudio = registerPlugin<NativeAudioPlugin>("PoleAudio");
 export const isNative = Capacitor.isNativePlatform();
 interface PlayerState {
+  trackEffects: SoundEffects | null;
   queue: Track[];
   index: number;
   playing: boolean;
@@ -109,6 +134,7 @@ function restoreQueue() {
 }
 export const usePlayer = create<PlayerState>((set) => ({
   ...restoreQueue(),
+  trackEffects: null,
   playing: false,
   busy: false,
   duration: 0,
@@ -128,6 +154,9 @@ let context: AudioContext | undefined;
 let bands: BiquadFilterNode[] = [];
 let gain: GainNode | undefined;
 const connectedAudio = new WeakSet<HTMLMediaElement>();
+let effectsGraph: SoundGraph | undefined;
+let pitchNode: AudioWorkletNode | undefined;
+let pitchLoading: Promise<void> | undefined;
 let normalGain: GainNode | undefined;
 let analyser: AnalyserNode | undefined;
 let normalTimer: ReturnType<typeof setInterval> | undefined;
@@ -136,6 +165,7 @@ let nativeReady = false;
 let nativeInitializing: Promise<void> | undefined;
 let nativeLoading = false;
 let previewQueue = false;
+let previewLimit = 20;
 const state = () => usePlayer.getState();
 const patch = (v: Partial<PlayerState>) => state().set(v);
 export function currentTrack() {
@@ -151,6 +181,7 @@ function persistQueue() {
 }
 function flushQueue() {
   const s = state();
+  if (s.queue.length && s.queue.every((t) => sampleFor(t.id))) return;
   rememberJourney(s.queue, s.index, s.position);
   try {
     localStorage.setItem(
@@ -175,6 +206,17 @@ function mediaSession(track: Track) {
   });
 }
 async function resolveAudio(track: Track): Promise<string> {
+  const sample = sampleFor(track.id);
+  if (sample) {
+    if (!isNative) return sample.audio;
+    const stored = await db.media.get(track.id);
+    if (stored?.nativeUri) return stored.nativeUri;
+    const response = await fetch(sample.audio);
+    if (!response.ok) throw Error(tr("Не удалось воспроизвести трек"));
+    return (await persistMedia(track.id, await response.blob()))!;
+  }
+  const shared = roomStream(track);
+  if (shared) return shared;
   if (track.source === "spotify")
     throw Error(
       tr(
@@ -213,6 +255,9 @@ async function load(index: number, startAt = 0) {
   });
   persistQueue();
   try {
+    const effects = (await db.tracks.get(track.id))?.effects;
+    if (ticket !== generation) return;
+    patch({ trackEffects: effects || null });
     if (!isNative) {
       audio?.pause();
       hls?.destroy();
@@ -235,11 +280,16 @@ async function load(index: number, startAt = 0) {
       let tracks: NativeSong[] = [];
       let nativeIndex = index;
       const remote: Track[] = [];
-      const media = await db.media.bulkGet(s.queue.map((t) => t.id));
+      const [media, savedTracks] = await Promise.all([
+        db.media.bulkGet(s.queue.map((t) => t.id)),
+        db.tracks.bulkGet(s.queue.map((t) => t.id)),
+      ]);
       for (let i = 0; i < s.queue.length; i++) {
         const t = s.queue[i];
         const m = media[i];
         let uri = m?.nativeUri;
+        if (!uri && sampleFor(t.id))
+          uri = i === index ? url : await resolveAudio(t);
         if (m && !uri) uri = await persistMedia(t.id, m.blob, m.uploaded);
         if (
           !uri &&
@@ -257,6 +307,7 @@ async function load(index: number, startAt = 0) {
           artist: t.artist,
           artwork: t.artwork,
           genre: t.genre,
+          effects: savedTracks[i]?.effects,
         });
       }
       if (remote.length) {
@@ -292,7 +343,7 @@ async function load(index: number, startAt = 0) {
         index: nativeIndex,
         position: startAt,
         repeat: previewQueue ? "off" : useSettings.getState().repeat,
-        previewSeconds: previewQueue ? 20 : 0,
+        previewSeconds: previewQueue ? previewLimit : 0,
       });
       await NativeAudio.setVolume({ volume: useSettings.getState().volume });
       await applyEqualizer();
@@ -341,6 +392,8 @@ async function load(index: number, startAt = 0) {
         hls.attachMedia(audio);
       } else audio.src = url;
       audio.volume = useSettings.getState().volume;
+      await applyEqualizer();
+
       if (startAt > 0) audio.currentTime = startAt;
       await context?.resume();
       await audio.play();
@@ -354,7 +407,7 @@ async function load(index: number, startAt = 0) {
     }
     patch({ playing: !isNative, busy: isNative });
     mediaSession(track);
-    await recordPlay(track.id);
+    if (!sampleFor(track.id)) await recordPlay(track.id);
     persistQueue();
   } catch (e) {
     if (ticket === generation)
@@ -404,7 +457,10 @@ async function acceptNativeState(s: NativeState) {
   if (s.error) loadedId = undefined;
   else if (track) loadedId = track.id;
   if (track && previous !== track.id) {
-    await recordPlay(track.id);
+    const effects = (await db.tracks.get(track.id))?.effects;
+    patch({ trackEffects: effects || null });
+    await applyEqualizer();
+    if (!sampleFor(track.id)) await recordPlay(track.id);
     persistQueue();
   }
 }
@@ -438,7 +494,11 @@ async function initNative() {
   });
   await nativeInitializing;
 }
-export async function playQueue(tracks: Track[], index = 0, preview = false) {
+export async function playQueue(
+  tracks: Track[],
+  index = 0,
+  preview: boolean | number = false,
+) {
   if (!tracks.length) return;
   if (tracks.every((t) => t.source === "spotify")) {
     patch({
@@ -448,7 +508,9 @@ export async function playQueue(tracks: Track[], index = 0, preview = false) {
     });
     return;
   }
-  previewQueue = preview;
+  previewQueue = !!preview;
+  previewLimit =
+    typeof preview === "number" ? Math.max(1, Math.min(60, preview)) : 20;
   const selected =
     tracks[index]?.source === "spotify"
       ? tracks.find((t) => t.source !== "spotify")?.id
@@ -539,6 +601,7 @@ export async function next() {
   if (
     !isNative &&
     s.index === s.queue.length - 1 &&
+    !sampleFor(s.queue[s.index]?.id) &&
     !previewQueue &&
     useTaste.getState().autoplay &&
     useSettings.getState().repeat === "off"
@@ -703,8 +766,33 @@ export function setSleep(minutes: number) {
       patch({ sleepAt: null });
     }, seconds * 1000);
 }
+// Landing sound previews survive the in-page transition, never a preference write.
+type Audition = SoundEffects & {
+  eq: number[];
+  eqEnabled: boolean;
+  preamp: number;
+  autoPreamp: boolean;
+};
+let audition: Audition | undefined;
+export function previewSound(values?: Audition) {
+  audition = values;
+  if (context) return applyEqualizer();
+}
+useSettings.subscribe((s, before) => {
+  if (
+    audition &&
+    (Object.keys(audition) as (keyof Audition)[]).some(
+      (k) => s[k] !== before[k],
+    )
+  )
+    audition = undefined;
+});
 export async function applyEqualizer() {
-  const s = useSettings.getState();
+  const s = {
+    ...useSettings.getState(),
+    ...state().trackEffects,
+    ...(sampleFor(currentTrack()?.id) ? audition : undefined),
+  };
   if (isNative) {
     await initNative();
     await NativeAudio.configureAudio({
@@ -712,6 +800,24 @@ export async function applyEqualizer() {
       eqEnabled: s.eqEnabled,
       normalize: s.normalize,
       crossfade: s.crossfade,
+      defaultEffects: {
+        rate: useSettings.getState().rate,
+        pitch: useSettings.getState().pitch,
+        reverb: useSettings.getState().reverb,
+        room: useSettings.getState().room,
+        spatial: useSettings.getState().spatial,
+        bass: useSettings.getState().bass,
+      },
+      trackId: currentTrack()?.id,
+      trackEffects: state().trackEffects,
+      rate: s.rate,
+      pitch: s.pitch,
+      preamp: s.preamp,
+      autoPreamp: s.autoPreamp,
+      reverb: s.reverb,
+      room: s.room,
+      spatial: s.spatial,
+      bass: s.bass,
     });
     return;
   }
@@ -740,7 +846,9 @@ export async function applyEqualizer() {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.1;
     bands.forEach((b, i) => b.connect(bands[i + 1] || analyser!));
-    analyser.connect(normalGain);
+    effectsGraph = new SoundGraph(context);
+    analyser.connect(effectsGraph.input);
+    effectsGraph.output.connect(normalGain);
     normalGain.connect(limiter);
     limiter.connect(context.destination);
     const samples = new Float32Array(2048);
@@ -769,7 +877,31 @@ export async function applyEqualizer() {
     connectedAudio.add(audio);
   }
   const values = s.eqEnabled ? s.eq : Array(10).fill(0);
-  gain!.gain.value = 10 ** (-Math.max(0, ...values) / 20);
+  gain!.gain.value =
+    10 **
+    ((s.preamp - (s.autoPreamp ? Math.max(0, ...values) + s.bass : 0)) / 20);
+  audio.playbackRate = Math.max(0.5, Math.min(2, s.rate));
+  audio.preservesPitch = true;
+  effectsGraph?.update(s);
+  if (s.pitch && !pitchNode) {
+    if (!pitchLoading)
+      pitchLoading = context.audioWorklet
+        .addModule(pitchWorkletUrl)
+        .then(() => {
+          pitchNode = new AudioWorkletNode(context!, "pole-pitch");
+          analyser!.disconnect(effectsGraph!.input);
+          analyser!.connect(pitchNode);
+          pitchNode.connect(effectsGraph!.input);
+        })
+        .catch((e) => {
+          pitchLoading = undefined;
+          throw e;
+        });
+    await pitchLoading;
+  }
+  pitchNode?.parameters
+    .get("semitones")
+    ?.setTargetAtTime(s.pitch, context.currentTime, 0.03);
   bands.forEach((b, i) =>
     b.gain.setTargetAtTime(values[i], context!.currentTime, 0.03),
   );
@@ -791,7 +923,7 @@ function bindAudio(element: HTMLAudioElement) {
         navigator.mediaSession.setPositionState({
           duration: audio.duration,
           position: Math.min(audio.currentTime, audio.duration),
-          playbackRate: 1,
+          playbackRate: audio.playbackRate,
         });
       } catch {}
   });
@@ -869,6 +1001,7 @@ export async function importNativeListening() {
   const { records } = await NativeAudio.getListening();
   await db.transaction("rw", db.listening, async () => {
     for (const row of records) {
+      if (sampleFor(row.trackId)) continue;
       if (
         !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
         row.key !== `${row.date}:${row.trackId}` ||
@@ -910,6 +1043,7 @@ setInterval(() => {
   if (track?.id !== listeningTrack || advanced < -1) listeningStart = true;
   if (
     track &&
+    !sampleFor(track.id) &&
     s.playing &&
     !s.busy &&
     elapsed <= 6 &&
@@ -975,9 +1109,11 @@ async function prepareUpcoming(track: Track) {
   p.element.volume = 0;
   try {
     const media = await db.media.get(track.id);
-    const url = media
-      ? (p.objectUrl = URL.createObjectURL(media.blob))
-      : await streamUrl(track);
+    const url =
+      sampleFor(track.id)?.audio ??
+      (media
+        ? (p.objectUrl = URL.createObjectURL(media.blob))
+        : await streamUrl(track));
     const Hls = url.includes("format=hls") ? await hlsEngine() : null;
     if (ticket !== preparing) {
       disposePrepared(p);
@@ -1026,6 +1162,8 @@ async function adoptPrepared(seconds: number) {
     hls = p.hls;
     objectUrl = p.objectUrl;
     bindAudio(audio);
+    const effects = (await db.tracks.get(nextTrack.id))?.effects;
+    patch({ trackEffects: effects || null });
     if (context) void applyEqualizer().catch(() => {});
     loadedId = p.id;
     generation++;
@@ -1038,7 +1176,7 @@ async function adoptPrepared(seconds: number) {
       error: null,
     });
     mediaSession(nextTrack);
-    void recordPlay(p.id).catch(() => {});
+    if (!sampleFor(p.id)) void recordPlay(p.id).catch(() => {});
     persistQueue();
     finishOverlap();
     if (seconds) {
@@ -1087,3 +1225,10 @@ setInterval(() => {
   )
     void adoptPrepared(seconds);
 }, 100);
+
+export function spectrum() {
+  if (!analyser) return new Uint8Array(64);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(data);
+  return data;
+}

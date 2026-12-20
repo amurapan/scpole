@@ -3,6 +3,8 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { randomBytes } = require("node:crypto");
 let server, bootstrap, network;
+const presence = new (require("./discord.cjs").DiscordPresence)();
+const miniBounds = new WeakMap();
 app.setName("Поле");
 if (process.env.POLE_USER_DATA)
   app.setPath("userData", process.env.POLE_USER_DATA);
@@ -20,7 +22,7 @@ async function createWindow() {
     height: 960,
     minWidth: 390,
     minHeight: 650,
-    backgroundColor: "#101210",
+    backgroundColor: "#111212",
     icon: path.join(__dirname, "../dist/icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -65,6 +67,51 @@ app
         if (!process.env[variable]) process.env[variable] = binary;
       } catch {}
     }
+    const trusted = (event) => {
+      if (
+        !bootstrap ||
+        event.senderFrame !== event.sender.mainFrame ||
+        new URL(event.senderFrame.url).origin !== bootstrap.serverUrl
+      )
+        throw Error("Недопустимый источник запроса");
+    };
+    ipcMain.handle("pole:presence", async (event, data) => {
+      trusted(event);
+      if (
+        !data ||
+        typeof data !== "object" ||
+        JSON.stringify(data).length > 10000
+      )
+        throw Error("Некорректный статус");
+      try {
+        return await presence.update(data);
+      } catch (e) {
+        return { connected: false, error: e.message };
+      }
+    });
+    ipcMain.handle("pole:mini-status", (event) => {
+      trusted(event);
+      return miniBounds.has(BrowserWindow.fromWebContents(event.sender));
+    });
+    ipcMain.handle("pole:mini", (event) => {
+      trusted(event);
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win) return;
+      const bounds = miniBounds.get(win);
+      if (bounds) {
+        win.setMinimumSize(390, 650);
+        win.setBounds(bounds);
+        win.setAlwaysOnTop(false);
+        miniBounds.delete(win);
+        win.webContents.send("pole:mini-state", false);
+      } else {
+        miniBounds.set(win, win.getBounds());
+        win.setMinimumSize(360, 200);
+        win.setSize(420, 240);
+        win.setAlwaysOnTop(true);
+        win.webContents.send("pole:mini-state", true);
+      }
+    });
     const { createApp } = await import("../server/app.mjs");
     const directory = path.join(app.getPath("userData"), "server");
     await fs.mkdir(directory, { recursive: true });
@@ -159,3 +206,5 @@ app.on("before-quit", () => {
   server?.close();
   network?.setEnabled(false);
 });
+
+app.on("before-quit", () => presence.disconnect());

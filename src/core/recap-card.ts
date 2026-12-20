@@ -10,21 +10,21 @@ export async function recapCard(
   canvas.height = 1440;
   const c = canvas.getContext("2d");
   if (!c) throw Error(tr("Не удалось создать карточку"));
-  c.fillStyle = "#eaddff";
+  c.fillStyle = "#f8f5ed";
   c.fillRect(0, 0, 1080, 1440);
-  c.fillStyle = "#d0bcff";
+  c.fillStyle = "#ff653a";
   c.beginPath();
   c.arc(970, 120, 340, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = "#efb8c8";
+  c.fillStyle = "#ffb178";
   c.beginPath();
   c.arc(60, 1380, 260, 0, Math.PI * 2);
   c.fill();
   c.direction = getLocale() === "ar" ? "rtl" : "ltr";
   c.textAlign = getLocale() === "ar" ? "right" : "left";
-  const text = (value: string, size: number, y: number, color = "#21005d") => {
+  const text = (value: string, size: number, y: number, color = "#151815") => {
     c.fillStyle = color;
-    c.font = `600 ${size}px Manrope, sans-serif`;
+    c.font = `600 ${size}px "Manrope Variable", sans-serif`;
     let line = value;
     while (c.measureText(line).width > 920 && line.length > 3)
       line = line.slice(0, -2);
@@ -49,9 +49,9 @@ export async function recapCard(
     32,
     550,
   );
-  text(tr("ТВОЙ ИСПОЛНИТЕЛЬ"), 24, 690, "#6750a4");
+  text(tr("ТВОЙ ИСПОЛНИТЕЛЬ"), 24, 690, "#ad3812");
   text(stats.artists[0]?.name || tr("Твоя музыка"), 52, 760);
-  text(tr("ТВОЙ ТРЕК"), 24, 880, "#6750a4");
+  text(tr("ТВОЙ ТРЕК"), 24, 880, "#ad3812");
   text(stats.tracks[0]?.title || "", 48, 950);
   text(stats.tracks[0]?.artist || "", 30, 1005);
   text(tr("{0} дней со звуком", { "0": stats.activeDays }), 40, 1150);

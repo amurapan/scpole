@@ -74,7 +74,7 @@ test("large library windows rows and restores scroll without clock-driven screen
   expect(renders.final).toBe(1);
 });
 
-test("prepared result plays from its existing audio buffer and navigation remains compact", async ({
+test("prepared result plays from its existing audio buffer and the main destinations stay accessible", async ({
   page,
 }) => {
   const { readFile } = await import("node:fs/promises");
@@ -145,6 +145,17 @@ test("prepared result plays from its existing audio buffer and navigation remain
   expect(sample.audible).toBeLessThan(1000);
   await expect(
     page.locator(".main-nav:visible button,.mobile-nav:visible button"),
-  ).toHaveCount(3);
+  ).toHaveText(
+    page.viewportSize()!.width <= 760
+      ? ["Главная", "Поиск", "Моя музыка", "Студия"]
+      : [
+          "Главная",
+          "Поиск",
+          "Моя музыка",
+          "Избранное",
+          "Студия",
+          "Слушаем вместе",
+        ],
+  );
   await expect(page.locator(".hero,.quick-grid,.feature-grid")).toHaveCount(0);
 });

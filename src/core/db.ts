@@ -1,3 +1,4 @@
+import type { PendingListen } from "./integrations";
 import type { ListeningDay } from "./recap";
 import Dexie, { type EntityTable } from "dexie";
 import type { Track, Playlist, Media, HistoryItem, Snapshot } from "./model";
@@ -5,6 +6,8 @@ import { mergeSnapshots } from "./model";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 class MusicDB extends Dexie {
+  scrobbles!: EntityTable<PendingListen, "id">;
+  videos!: EntityTable<Media, "id">;
   tracks!: EntityTable<Track, "id">;
   playlists!: EntityTable<Playlist, "id">;
   media!: EntityTable<Media, "id">;
@@ -19,6 +22,7 @@ class MusicDB extends Dexie {
       history: "++id,trackId,playedAt",
     });
     this.version(2).stores({ listening: "key,date,trackId" });
+    this.version(3).stores({ scrobbles:"id,provider,timestamp", videos:"id" });
   }
 }
 export const db = new MusicDB();

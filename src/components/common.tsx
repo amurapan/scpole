@@ -1,3 +1,4 @@
+import { sampleFor } from "../core/sampler";
 import { tr } from "../core/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, Music2, LoaderCircle, MoreHorizontal } from "lucide-react";
@@ -8,7 +9,7 @@ export function Cover({
   className = "",
   size = 48,
 }: {
-  track?: Pick<Track, "title" | "artist" | "artwork">;
+  track?: Pick<Track, "title" | "artist" | "artwork"> & { id?: string };
   className?: string;
   size?: number;
 }) {
@@ -27,8 +28,9 @@ export function Cover({
       );
     src = url.href;
   }
+  src = sampleFor(track?.id)?.cover || src;
   let hash = 0;
-  for (const c of track?.artist || track?.title || tr("поле"))
+  for (const c of track ? track.artist + track.title : tr("поле"))
     hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const hue = Math.abs(hash) % 360;
   return (
@@ -55,10 +57,30 @@ export function Cover({
           }}
         />
       ) : (
-        <>
-          <span className="cover-orbit" />
-          <Music2 size={size * 0.32} />
-        </>
+        <svg
+          className="field-print"
+          viewBox="0 0 100 100"
+          width="100%"
+          height="100%"
+          aria-hidden="true"
+        >
+          <circle
+            cx={28 + (hue % 45)}
+            cy={27 + (hue % 18)}
+            r="20"
+            fill={`hsl(${(hue + 132) % 360} 95% 74%)`}
+          />
+          {Array.from({ length: 15 }, (_, i) => (
+            <path
+              key={i}
+              d={`M-10 ${46 + i * 4}Q${hue % 40} ${i * 5 + 10 + (hue % 50)},50 ${54 + i * 4}T115 ${44 + i * 4}`}
+              fill="none"
+              stroke="white"
+              strokeOpacity=".75"
+              strokeWidth="1.1"
+            />
+          ))}
+        </svg>
       )}
     </div>
   );

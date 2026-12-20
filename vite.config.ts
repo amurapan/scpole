@@ -7,6 +7,17 @@ export default defineConfig({
   server: {
     port: 5198,
     strictPort: true,
+    fs: {
+      deny: [
+        ".env",
+        ".env.*",
+        "*.{crt,pem}",
+        "**/.git/**",
+        "**/.signing/**",
+        "**/.tools/**",
+        "**/.data/**",
+      ],
+    },
     watch: {
       followSymlinks: false,
       ignored: [
@@ -19,5 +30,8 @@ export default defineConfig({
       ],
     },
   },
-  build: { chunkSizeWarningLimit: 700 },
+  build: {
+    chunkSizeWarningLimit: 700,
+    rollupOptions: { input: { app: "index.html", site: "site/index.html" } },
+  },
 });

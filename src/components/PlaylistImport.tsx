@@ -1,3 +1,4 @@
+import { PlaylistTransfer } from "./PlaylistTransfer";
 import { tr } from "../core/i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -127,6 +128,7 @@ export function PlaylistImport({
           </label>
         </div>
       </form>
+      <PlaylistTransfer onImported={onImported} />
       <details className="help-details">
         <summary>{tr("Как перенести Spotify")}</summary>
         <p>

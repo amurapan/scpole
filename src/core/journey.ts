@@ -26,13 +26,12 @@ export function rememberJourney(
   index: number,
   position: number,
 ) {
-  if (!queue.length) return;
-  const clean = queue
-    .slice(0, 500)
-    .map((t) => ({
-      ...t,
-      artwork: t.artwork?.startsWith("data:") ? undefined : t.artwork,
-    }));
+  if (!queue.length || queue.every((t) => t.id.startsWith("pole_take_")))
+    return;
+  const clean = queue.slice(0, 500).map((t) => ({
+    ...t,
+    artwork: t.artwork?.startsWith("data:") ? undefined : t.artwork,
+  }));
   index = Math.max(0, Math.min(index, clean.length - 1));
   const all = journeys();
   const last = all[0];
@@ -74,7 +73,18 @@ export function rememberJourney(
 }
 export async function updateCollection(
   track: Track,
-  changes: Partial<Pick<Track, "listenLater" | "tags" | "note" | "bookmarks">>,
+  changes: Partial<
+    Pick<
+      Track,
+      | "listenLater"
+      | "tags"
+      | "note"
+      | "bookmarks"
+      | "language"
+      | "superliked"
+      | "liked"
+    >
+  >,
 ) {
   const old = await db.tracks.get(track.id);
   await db.tracks.put({

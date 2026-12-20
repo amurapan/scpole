@@ -1,3 +1,5 @@
+import { readYandex } from "./yandex.mjs";
+import { installIntegrations } from "./integrations.mjs";
 import { createSessions } from "./sessions.mjs";
 import { recognizeSignature } from "./recognition.mjs";
 import { fetchStream } from "./stream-http.mjs";
@@ -37,6 +39,26 @@ const trackSchema = z.object({
   duration: z.number().finite().nonnegative(),
   liked: z.boolean(),
   listenLater: z.boolean().optional(),
+  superliked: z.boolean().optional(),
+  language: z.string().max(20).optional(),
+  lyrics: z
+    .object({
+      text: z.string().max(100000),
+      offset: z.number().finite().min(-120).max(120).default(0),
+      source: z.string().max(100).default("user"),
+    })
+    .optional(),
+  videoUrl: z.string().url().max(2048).optional(),
+  effects: z
+    .object({
+      rate: z.number().min(0.5).max(2),
+      pitch: z.number().min(-12).max(12),
+      reverb: z.number().min(0).max(1),
+      room: z.number().min(0.1).max(5),
+      spatial: z.number().min(0).max(1),
+      bass: z.number().min(0).max(12),
+    })
+    .optional(),
   tags: z.array(z.string().max(80)).max(40).optional(),
   note: z.string().max(5000).optional(),
   bookmarks: z
@@ -58,6 +80,7 @@ const playlistSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(1000),
   folder: z.string().max(80).optional(),
+  artwork: z.string().max(350000).optional(),
   trackIds: z.array(idSchema).max(50000),
   external: z
     .object({
@@ -309,7 +332,7 @@ export async function createApp({
     "/api",
     rateLimit({
       windowMs: 60000,
-      limit: 180,
+      limit: 600,
       standardHeaders: "draft-8",
       legacyHeaders: false,
       message: { error: "Слишком много запросов. Подожди минуту." },
@@ -324,6 +347,23 @@ export async function createApp({
     item: z.string().max(80).optional(),
     query: z.string().trim().min(2).max(200).optional(),
     source: z.enum(["youtube", "soundcloud"]).optional(),
+    name: z.string().max(40).optional(),
+    publicKey: z.string().max(1000).optional(),
+    message: z
+      .object({
+        ciphertext: z.string().max(12000),
+        iv: z.string().max(50),
+        recipient: z.string().max(80).optional(),
+      })
+      .optional(),
+  });
+  app.get("/api/rooms/public", (_req, res) => res.json(sessions.list()));
+  app.post("/api/rooms/:id/join", (req, res, next) => {
+    try {
+      res.json(sessions.joinPublic(idSchema.parse(req.params.id)));
+    } catch (e) {
+      next(e);
+    }
   });
   app.post(
     "/api/rooms/:id/guest/:action",
@@ -346,7 +386,29 @@ export async function createApp({
           }
         }
         if (req.params.action === "read")
-          return res.json(sessions.access(id, b.secret));
+          return res.json(
+            sessions.heartbeat(id, b.secret, b.guest, b.name, b.publicKey),
+          );
+        if (req.params.action === "message" && b.message)
+          return res.json(sessions.message(id, b.secret, b.guest, b.message));
+        if (req.params.action === "stream") {
+          const room = sessions.access(id, b.secret),
+            track = room.playback?.track;
+          if (!track || ["local", "spotify"].includes(track.source))
+            throw Error("Сейчас нет доступного общего трека");
+          const ref = provider.canonicalUrl(track.sourceUrl);
+          if (ref.id !== track.id || ref.source !== track.source)
+            throw Error("Некорректный источник");
+          const expires = Date.now() + 3600000;
+          tickets.set(track.id, { track, expires });
+          while (tickets.size > 10000)
+            tickets.delete(tickets.keys().next().value);
+          const info = await providerApi.stream(track);
+          res.json({
+            path: `/listen/${track.id}?expires=${expires}&sig=${signature(track.id, expires)}${info.hls ? "&format=hls" : ""}`,
+          });
+          return;
+        }
         if (
           req.params.action === "add" &&
           b.track &&
@@ -411,9 +473,10 @@ export async function createApp({
     }
   });
   app.use("/api", express.json({ limit: "32mb" }));
+  await installIntegrations(app, directory);
   app.get("/api/health", async (_req, res, next) => {
     try {
-      res.json({ version: "1.5.0", ...(await providerApi.capabilities()) });
+      res.json({ version: "1.7.0", ...(await providerApi.capabilities()) });
     } catch (e) {
       next(e);
     }
@@ -478,13 +541,28 @@ export async function createApp({
     try {
       const b = z
         .object({
-          action: z.enum(["remove", "close", "limit", "voting"]),
+          action: z.enum(["remove", "close", "limit", "voting", "public"]),
           value: z
             .union([z.string().max(80), z.number(), z.boolean()])
             .optional(),
         })
         .parse(req.body);
       res.json(sessions.host(idSchema.parse(req.params.id), b.action, b.value));
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.put("/api/rooms/:id/playback", (req, res, next) => {
+    try {
+      const value = z
+        .object({
+          track: trackSchema.nullable(),
+          playing: z.boolean(),
+          position: z.number().finite().min(0).max(86400),
+          duration: z.number().finite().min(0).max(86400),
+        })
+        .parse(req.body);
+      res.json(sessions.playback(idSchema.parse(req.params.id), value));
     } catch (e) {
       next(e);
     }
@@ -540,6 +618,13 @@ export async function createApp({
       } finally {
         activeSearches--;
       }
+    } catch (e) {
+      next(e);
+    }
+  });
+  app.post("/api/import/yandex", async (req, res, next) => {
+    try {
+      res.json(await readYandex(z.string().max(2048).parse(req.body.url)));
     } catch (e) {
       next(e);
     }

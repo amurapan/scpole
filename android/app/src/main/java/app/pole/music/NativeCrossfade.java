@@ -32,7 +32,7 @@ final class NativeCrossfade {
         if(prepared==null){android.util.Log.i("PoleTransition","Preparing overlap, seconds="+seconds);expected=current;prepared=create.get();prepared.setAudioAttributes(player.getAudioAttributes(),false);prepared.setVolume(0);java.util.List<MediaItem> items=new java.util.ArrayList<>();for(int i=0;i<player.getMediaItemCount();i++)items.add(player.getMediaItemAt(i));prepared.setMediaItems(items,player.getCurrentMediaItemIndex()+1,0);prepared.prepare();}
         if(left>seconds*1000||prepared.getPlaybackState()!=Player.STATE_READY)return;
         android.util.Log.i("PoleTransition","Starting overlap, remaining="+left);ExoPlayer incoming=prepared;prepared=null;volume=player.getVolume();duration=Math.max(.1,Math.min(seconds,left/1000.0));started=SystemClock.elapsedRealtime();
-        player.setAudioAttributes(player.getAudioAttributes(),false);incoming.setAudioAttributes(player.getAudioAttributes(),true);tail=player;session.setPlayer(incoming);incoming.play();ListeningStats.transition();
+        player.setAudioAttributes(player.getAudioAttributes(),false);incoming.setAudioAttributes(player.getAudioAttributes(),true);tail=player;session.setPlayer(incoming);NativeEffects.apply(incoming,true);incoming.play();ListeningStats.transition();NativeScrobbles.transition();
     }
     void close(){closed=true;handler.removeCallbacks(tick);clearPrepared();if(tail!=null){tail.release();tail=null;}}
 }

@@ -36,6 +36,7 @@ export async function importFiles(
   );
   if (!eligible.length)
     throw new Error(tr("Выбери аудиофайлы: MP3, FLAC, M4A, OGG или WAV"));
+  const imported: Track[] = [];
   let added = 0;
   let skipped = 0;
   const errors: string[] = [];
@@ -47,6 +48,7 @@ export async function importFiles(
       const id = "local_" + (await digest(file));
       const existing = await db.tracks.get(id);
       if (existing && !existing.deleted && (await db.media.get(id))) {
+        imported.push(existing);
         skipped++;
         continue;
       }
@@ -60,6 +62,7 @@ export async function importFiles(
         : undefined;
       const now = Date.now();
       const track: Track = {
+        ...existing,
         id,
         title: c?.title || file.name.replace(/\.[^.]+$/, ""),
         artist: c?.artist || tr("Неизвестный исполнитель"),
@@ -75,6 +78,7 @@ export async function importFiles(
       };
       await persistMedia(id, file);
       await db.tracks.put(track);
+      imported.push(track);
       added++;
     } catch (e) {
       errors.push(
@@ -85,5 +89,5 @@ export async function importFiles(
     }
   }
   await navigator.storage?.persist?.().catch(() => false);
-  return { added, skipped, errors };
+  return { added, skipped, errors, imported };
 }

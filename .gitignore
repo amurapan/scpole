@@ -18,6 +18,8 @@ ios/App/build/
 vendor/
 .signing/
 *.tsbuildinfo
+.vercel/
 
 # Reproducible extractor from scripts/extractor-version.json
 android/app/src/main/res/raw/ytdlp
+.env*

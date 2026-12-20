@@ -1,3 +1,4 @@
+import { saveArtwork } from "../core/artwork";
 import { useEffect, useState, useRef } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../core/db";
@@ -77,6 +78,45 @@ export function TrackTools({
           {tr("Другие источники и версии")}
         </button>
       </div>
+      {t.artwork && (
+        <button onClick={() => task(() => saveArtwork(t))}>
+          {tr("Сохранить обложку")}
+        </button>
+      )}
+      <label>
+        {tr("Язык трека")}
+        <select
+          value={t.language || ""}
+          onChange={(e) =>
+            task(() =>
+              updateCollection(t, { language: e.target.value || undefined }),
+            )
+          }
+        >
+          <option value="">{tr("Не указан")}</option>
+          {[
+            ["ru", "Русский"],
+            ["en", "English"],
+            ["es", "Español"],
+            ["fr", "Français"],
+            ["de", "Deutsch"],
+            ["ja", "日本語"],
+          ].map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        onClick={() =>
+          task(() =>
+            updateCollection(t, { superliked: !t.superliked, liked: true }),
+          )
+        }
+      >
+        {tr(t.superliked ? "Убрать суперлайк" : "Суперлайк")}
+      </button>
       <label>
         {tr("Теги через запятую")}
         <input

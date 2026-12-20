@@ -10,6 +10,8 @@ await mkdir(target, { recursive: true });
 await cp(".tools/electron-win", target, { recursive: true });
 await mkdir(target + "/resources", { recursive: true });
 await cp(archive, target + "/resources/app.asar");
+if (await stat(archive+".unpacked").catch(()=>null))
+  await cp(archive+".unpacked",target+"/resources/app.asar.unpacked",{recursive:true});
 await cp("vendor/win", target + "/resources/tools", { recursive: true });
 await rename(target + "/electron.exe", target + "/Pole.exe");
 for (const file of [

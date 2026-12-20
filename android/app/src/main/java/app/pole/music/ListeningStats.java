@@ -28,7 +28,7 @@ final class ListeningStats {
     static synchronized void sample(Context context, Player player) {
         long now = android.os.SystemClock.elapsedRealtime(); double elapsed = clock == 0 ? 0 : (now - clock) / 1000.0; clock = now;
         MediaItem item = player.getCurrentMediaItem(); long position = player.getCurrentPosition();
-        if (item == null) { previousPosition = 0; return; }
+        if (item == null || item.mediaId.startsWith("pole_take_")) { previousPosition = 0; return; }
         double advanced = (!previousId.equals(item.mediaId) ? position : position - previousPosition) / 1000.0;
         previousPosition = position;
         try {

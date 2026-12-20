@@ -1,3 +1,4 @@
+import { useWave } from "./discovery";
 import { searchRemote } from "./api";
 import { db } from "./db";
 import { recordingKey, recordingVersion } from "./collection";
@@ -41,7 +42,7 @@ export async function radioTracks(
   excluded: Track[] = [],
   signal?: AbortSignal,
 ) {
-  const p = useTaste.getState(),
+  const p = useTaste.getState(), wave=useWave.getState(),
     local = (await db.tracks.toArray()).filter((t) => !t.deleted && allowed(t));
   const query =
     p.adventure > 0.65 && seed.genre
@@ -57,6 +58,8 @@ export async function radioTracks(
     ),
   );
   if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  const heard = wave.fresh ? new Set((await db.history.toArray()).map(h=>h.trackId)) : new Set<string>();
+  const stored = new Map(local.map(t=>[t.id,t]));
   const seen = new Set([seed, ...excluded].map(recordingKey));
   return [
     ...local.filter(
@@ -66,6 +69,8 @@ export async function radioTracks(
     ...remote.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
   ]
     .filter((t) => {
+      const enriched = stored.get(t.id) || t;
+      if ((wave.hideLiked && enriched.liked) || (wave.fresh && heard.has(t.id)) || (wave.languages.length && (!enriched.language || !wave.languages.includes(enriched.language)))) return false;
       const k = recordingKey(t);
       if (t.source === "spotify" || seen.has(k) || !allowed(t)) return false;
       seen.add(k);

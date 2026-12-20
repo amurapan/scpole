@@ -1,6 +1,6 @@
 {
   "name": "pole-music",
-  "version": "1.6.1",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "description": "Поле — личное пространство для музыки",
@@ -23,7 +23,8 @@
     "ios": "npm run build && cap sync ios && cap open ios",
     "format": "prettier --write src server tests scripts/*.mjs *.ts *.json *.md .github/workflows",
     "tools:fetch": "node scripts/fetch-tools.mjs",
-    "android:release": "npm run native:sync && node scripts/android-release.mjs"
+    "android:release": "npm run native:sync && node scripts/android-release.mjs",
+    "build:site": "tsc -b && node scripts/build-site.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.0.0",
@@ -31,6 +32,7 @@
     "@capacitor/filesystem": "^8.0.0",
     "@capacitor/share": "^8.0.0",
     "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource/pt-serif": "^5.3.1",
     "cors": "^2.8.5",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^1.1.7",
@@ -82,7 +84,8 @@
       "README.md",
       "VALIDATION.md",
       "THIRD-PARTY.md",
-      "licenses/**/*"
+      "licenses/**/*",
+      "FEATURE-PARITY.md"
     ],
     "asar": true,
     "linux": {

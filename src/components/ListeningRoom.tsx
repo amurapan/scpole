@@ -1,3 +1,4 @@
+import { RoomSocial, type SocialRoom } from "./RoomSocial";
 import { usePlaybackView } from "../core/playback-view";
 import { QRScanner } from "./QRScanner";
 import { useEffect, useState } from "react";
@@ -11,7 +12,7 @@ import { addToQueue } from "../core/player";
 import { type Track } from "../core/model";
 import { tr, localizeError } from "../core/i18n";
 import { task, report } from "../core/ui";
-interface Room {
+interface Room extends SocialRoom {
   id: string;
   name: string;
   secret: string;
@@ -36,6 +37,9 @@ function parseInvitation(value: string): Invitation {
   return data;
 }
 export function ListeningRoom() {
+  const [publicRooms, setPublicRooms] = useState<
+    { id: string; name: string; count: number }[]
+  >([]);
   const [roomSource, setRoomSource] = useState("youtube");
   const [roomQuery, setRoomQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Track[]>([]);
@@ -95,7 +99,7 @@ export function ListeningRoom() {
           if (active) setError(e.message);
         })
         .finally(() => (pending = false));
-    }, 5000);
+    }, 2000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -198,6 +202,55 @@ export function ListeningRoom() {
   return (
     <section className="listening-room">
       <h2>{tr("Слушаем вместе")}</h2>
+      {!room && (
+        <details className="help-details">
+          <summary>{tr("Открытые комнаты")}</summary>
+          <p>{tr("Комнаты на подключённом обработчике Поля")}</p>
+          <button
+            onClick={() =>
+              task(async () =>
+                setPublicRooms(
+                  await api(
+                    "/rooms/public",
+                    {},
+                    10000,
+                    await catalogConnection(),
+                  ),
+                ),
+              )
+            }
+          >
+            {tr("Обновить список комнат")}
+          </button>
+          {publicRooms.map((r) => (
+            <button
+              key={r.id}
+              className="source-result"
+              disabled={r.count >= 10}
+              onClick={() =>
+                task(async () => {
+                  const c = await catalogConnection();
+                  const invite = await api<Room>(
+                    `/rooms/${r.id}/join`,
+                    { method: "POST" },
+                    10000,
+                    c,
+                  );
+                  await join(
+                    JSON.stringify({
+                      url: c.url,
+                      room: r.id,
+                      secret: invite.secret,
+                    }),
+                  );
+                })
+              }
+            >
+              {r.name} · {r.count}/10
+            </button>
+          ))}
+        </details>
+      )}
       {scanning && (
         <QRScanner
           onClose={() => setScanning(false)}
@@ -212,7 +265,7 @@ export function ListeningRoom() {
       </button>
       <p>
         {tr(
-          "Компьютер с Полем и телефоны должны быть в одной Wi-Fi-сети. Гостевое приглашение разрешает только заявки и голосование.",
+          "Подключись к доступному серверу Поля. Приглашение открывает комнату, общую очередь, чат и совместное прослушивание.",
         )}
       </p>
       {!room ? (
@@ -243,6 +296,13 @@ export function ListeningRoom() {
       ) : (
         <>
           <h3>{room.name}</h3>
+          <RoomSocial
+            room={room}
+            guestId={guestId}
+            guest={guest}
+            send={send}
+            host={host}
+          />
           <label>
             {tr("Найти трек для общей очереди")}
             <input

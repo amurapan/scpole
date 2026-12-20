@@ -17,3 +17,5 @@ The app icon and CSS illustrations are original. The test audio is a generated 2
 Music recognition fingerprint generation is adapted from [shazamlite](https://github.com/danielytuk/shazamlite), copyright (c) 2026 Daniel Richard Todd Back, MIT. The license is included at `src/core/recognition/LICENSE-shazamlite`. Pole uses an unofficial Shazam recognition interface; it is not affiliated with or endorsed by Shazam or Apple. Only an audio fingerprint is sent after an explicit recognition action; captured PCM stays in memory and is discarded.
 
 QR generation uses qrcode (MIT); QR decoding uses jsQR (Apache-2.0). Their notices are included with the bundled dependency licenses.
+
+- PT Serif Italic by ParaType, SIL Open Font License 1.1. See `licenses/PT-Serif-OFL.txt`.

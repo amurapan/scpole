@@ -1,3 +1,6 @@
+import { Appearance } from "./Appearance";
+import { Integrations } from "./Integrations";
+import { SoundEffects } from "./SoundEffects";
 import { usePlaybackView } from "../core/playback-view";
 import { AudioProfiles } from "./AudioProfiles";
 import { DeviceHandoff } from "./DeviceHandoff";
@@ -92,6 +95,7 @@ export function Equalizer() {
         )}
       </p>
       <AudioProfiles />
+      <SoundEffects />
       <div className="preset-buttons">
         {Object.entries(EQ_PRESETS).map(([name, eq]) => (
           <button
@@ -150,6 +154,7 @@ export function Settings() {
     { id: "playback", label: tr("Звук"), icon: SlidersHorizontal },
     { id: "storage", label: tr("Загрузки"), icon: HardDrive },
     { id: "devices", label: tr("Устройства"), icon: Server },
+    { id: "integrations", label: tr("Интеграции"), icon: ExternalLink },
     { id: "advanced", label: tr("Дополнительно"), icon: Shield },
   ];
   const selectSection = (value: string) => {
@@ -232,6 +237,8 @@ export function Settings() {
           </div>
         </section>
       )}
+      {section === "appearance" && <Appearance />}
+      {section === "integrations" && <Integrations />}
       {section === "devices" && (
         <section className="settings-card">
           <div className="card-heading">
@@ -551,14 +558,14 @@ export function Settings() {
               <button
                 className={s.theme === "dark" ? "active" : ""}
                 aria-label={tr("Тёмная тема")}
-                onClick={() => s.set({ theme: "dark" })}
+                onClick={() => s.set({ theme: "dark", themePreset: "field" })}
               >
                 <Moon size={17} />
               </button>
               <button
                 className={s.theme === "light" ? "active" : ""}
                 aria-label={tr("Светлая тема")}
-                onClick={() => s.set({ theme: "light" })}
+                onClick={() => s.set({ theme: "light", themePreset: "field" })}
               >
                 <Sun size={17} />
               </button>
@@ -588,7 +595,9 @@ export function Settings() {
                 key={p.id}
                 aria-pressed={s.colorTheme === p.id}
                 className={`palette-choice palette-${p.id}`}
-                onClick={() => s.set({ colorTheme: p.id })}
+                onClick={() =>
+                  s.set({ colorTheme: p.id, themePreset: "field", accent: "" })
+                }
               >
                 <span />
                 {p.name}
