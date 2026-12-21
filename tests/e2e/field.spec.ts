@@ -56,6 +56,8 @@ test("expanded waveform repeats a selected section until released", async ({
   );
   await page.locator(".player-bar .now-playing").click();
   await expect(page.locator(".segment-bars i")).toHaveCount(112);
+  await page.getByLabel("Ещё").click();
+  await page.getByRole("button", { name: "Повтор фрагмента", exact: true }).click();
   await page.getByLabel("Начало фрагмента").click();
   await page.waitForTimeout(1100);
   await page.getByLabel("Конец фрагмента").click();

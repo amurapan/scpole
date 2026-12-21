@@ -1,14 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowRight,
-  AudioLines,
-  Pause,
-  Play,
-  Plus,
-  Radio,
-  SkipForward,
-  SlidersHorizontal,
-} from "lucide-react";
+import { AudioLines, Pause, Play, Plus, SkipForward } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { playQueue, togglePlay, usePlayer, next } from "../core/player";
 import { searchRemote, warmTrack } from "../core/api";
@@ -61,15 +52,11 @@ export function Home({
   tracks,
   history,
   recent,
-  onSearch,
-  onStudio,
   onImport,
 }: {
   tracks: Track[];
   history: HistoryItem[];
   recent: Track[];
-  onSearch: () => void;
-  onStudio: () => void;
   onImport: () => void;
 }) {
   const { track, playing, hasNext } = usePlayer(
@@ -122,15 +109,15 @@ export function Home({
     <div className="listening-home">
       <div className="field-title">
         <h1>{tr("Главная")}</h1>
-        <button onClick={onImport}>
-          <Plus size={17} />
+        <button className="secondary-button compact-add" onClick={onImport}>
+          <Plus size={16} />
           {tr("Добавить музыку")}
         </button>
       </div>
       <div className={"field-feature" + (selected ? " is-playing" : "")}>
         <div className="field-copy">
           <span className="field-eyebrow">
-            <AudioLines size={18} />
+            <AudioLines size={15} />
             {selected
               ? tr("СЕЙЧАС ИГРАЕТ")
               : track
@@ -142,7 +129,7 @@ export function Home({
           <strong dir="auto">{current.title}</strong>
           <p dir="auto">
             {current.artist}
-            {current.genre && "  /  " + current.genre}
+            {current.genre && " · " + current.genre}
           </p>
           <div className="field-actions">
             <button
@@ -169,6 +156,7 @@ export function Home({
             </button>
             {(!track || hasNext) && (
               <button
+                className="hero-next"
                 aria-label={tr("Далее")}
                 onClick={() =>
                   track
@@ -176,17 +164,9 @@ export function Home({
                     : setOffset((offset + 1) % recommended.length)
                 }
               >
-                <SkipForward size={18} fill="currentColor" />
+                <SkipForward size={17} fill="currentColor" />
               </button>
             )}
-            <button
-              className="field-studio"
-              onClick={onStudio}
-              aria-label={tr("Твоё пространство")}
-            >
-              <SlidersHorizontal size={18} />
-              <span>{tr("Студия")}</span>
-            </button>
           </div>
         </div>
         {(!isDemo || current.id !== demoTracks[0].id) && (
@@ -200,14 +180,6 @@ export function Home({
           <h2>
             {recommended === demoTracks ? tr("Демоколлекция") : tr("Для тебя")}
           </h2>
-          <button
-            className="text-button"
-            aria-label={tr("Найти музыку")}
-            onClick={onSearch}
-          >
-            {tr("Поиск")}
-            <ArrowRight size={16} />
-          </button>
         </div>
         <RecordShelf items={recommended} />
       </section>
@@ -219,14 +191,6 @@ export function Home({
           <RecordShelf items={recent} />
         </section>
       )}
-      <button className="wave-link" onClick={onStudio}>
-        <Radio />
-        <span>
-          <strong>{tr("МОЯ ВОЛНА")}</strong>
-          <small>{tr("Волна, моменты, голос и твой звук")}</small>
-        </span>
-        <ArrowRight />
-      </button>
     </div>
   );
 }

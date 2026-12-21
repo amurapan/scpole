@@ -634,7 +634,6 @@ export default function App() {
           </span>
           <span>{tr("поле")}</span>
         </button>
-        <span className="sidebar-caption">{tr("ПРОСТРАНСТВО ДЛЯ МУЗЫКИ")}</span>
         <nav className="main-nav" aria-label={tr("Основная навигация")}>
           {(
             [
@@ -707,13 +706,6 @@ export default function App() {
           )}
         </div>
         <div className="sidebar-bottom">
-          <div className="personal-label">
-            <span className="personal-avatar">{tr("Я")}</span>
-            <span>
-              {tr("Личное пространство")}
-              <small>{tr("Без лишнего шума")}</small>
-            </span>
-          </div>
           <button
             className={`settings-link ${view === "settings" ? "active" : ""}`}
             onClick={() => nav("settings")}
@@ -828,8 +820,6 @@ export default function App() {
                   tracks={tracks}
                   history={history}
                   recent={recent}
-                  onSearch={() => nav("search")}
-                  onStudio={() => nav("studio")}
                   onImport={() => fileInput.current?.click()}
                 />
               )}

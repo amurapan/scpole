@@ -1,0 +1,1000 @@
+/* ==========================================================================
+   Поле — Modern Restrained Redesign
+   Quiet architectural surfaces, hairline borders, restrained accent,
+   reduced visual noise, and clear hierarchy across desktop & mobile.
+   ========================================================================== */
+
+:root {
+  --pole-surface-0: var(--md-surface, var(--bg));
+  --pole-surface-1: var(--md-surface-container, var(--panel));
+  --pole-surface-2: color-mix(
+    in srgb,
+    var(--md-on-surface, var(--text)) 6%,
+    var(--pole-surface-0)
+  );
+  --pole-surface-3: color-mix(
+    in srgb,
+    var(--md-on-surface, var(--text)) 10%,
+    var(--pole-surface-0)
+  );
+  --pole-hairline: color-mix(
+    in srgb,
+    var(--md-on-surface, var(--text)) 8%,
+    transparent
+  );
+  --pole-hairline-strong: color-mix(
+    in srgb,
+    var(--md-on-surface, var(--text)) 14%,
+    transparent
+  );
+  --pole-glass: color-mix(in srgb, var(--pole-surface-0) 78%, transparent);
+  --pole-glass-strong: color-mix(
+    in srgb,
+    var(--pole-surface-1) 86%,
+    transparent
+  );
+  --pole-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pole-radius-xs: 8px;
+  --pole-radius-sm: 10px;
+  --pole-radius-md: 14px;
+  --pole-radius-lg: 20px;
+  --pole-radius-pill: 999px;
+}
+
+/* Base typography & rhythm */
+.app {
+  background: var(--pole-surface-0);
+  color: var(--text);
+  font-weight: 460;
+  letter-spacing: -0.006em;
+}
+
+.app :where(h1, h2, h3) {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+}
+
+.app h1 {
+  font-size: clamp(26px, 2.6vw, 32px);
+}
+
+.app h2 {
+  font-size: 18px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+}
+
+.app h3 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.app button {
+  transition:
+    background-color 0.18s var(--pole-ease),
+    color 0.18s var(--pole-ease),
+    border-color 0.18s var(--pole-ease),
+    opacity 0.18s var(--pole-ease),
+    transform 0.18s var(--pole-ease),
+    box-shadow 0.18s var(--pole-ease);
+}
+
+.app .primary-button,
+.app .secondary-button {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--pole-radius-pill);
+  font-size: 13.5px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.app .primary-button {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+.app .primary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.app .secondary-button {
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  color: var(--text);
+}
+
+.app .secondary-button:hover:not(:disabled) {
+  background: var(--pole-surface-3);
+  border-color: var(--pole-hairline-strong);
+}
+
+.app .text-button {
+  font-size: 13.5px;
+  font-weight: 580;
+  color: var(--muted);
+  padding: 6px 10px;
+  border-radius: var(--pole-radius-sm);
+}
+
+.app .text-button:hover {
+  color: var(--text);
+  background: var(--pole-surface-2);
+}
+
+.app .icon-button {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--pole-radius-pill);
+  color: var(--muted);
+}
+
+.app .icon-button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--pole-surface-2);
+}
+
+.app .icon-button.selected {
+  color: var(--accent);
+}
+
+.app .eyebrow,
+.app .field-eyebrow,
+.app .sidebar-section > span {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Inputs & selects */
+.app input:not([type="range"]):not([type="checkbox"]),
+.app select,
+.app textarea {
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  border-radius: var(--pole-radius-sm);
+  padding: 9px 13px;
+  font-size: 13.5px;
+  transition:
+    border-color 0.18s var(--pole-ease),
+    background-color 0.18s var(--pole-ease);
+}
+
+.app input:not([type="range"]):not([type="checkbox"]):focus,
+.app select:focus,
+.app textarea:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--pole-surface-1);
+}
+
+/* ==========================================================================
+   Sidebar — clean architectural rail
+   ========================================================================== */
+.app .sidebar {
+  width: 236px;
+  background: color-mix(
+    in srgb,
+    var(--pole-surface-1) 55%,
+    var(--pole-surface-0)
+  );
+  border-inline-end: 1px solid var(--pole-hairline);
+  padding: calc(20px + var(--pole-inset-top)) 14px 16px;
+  gap: 0;
+}
+
+.app .brand {
+  font-family: inherit;
+  font-style: normal;
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  text-transform: lowercase;
+  gap: 10px;
+  padding: 6px 10px;
+  margin-bottom: 18px;
+  border-radius: var(--pole-radius-md);
+}
+
+.app .brand-mark .pole-mark {
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+}
+
+.app .main-nav {
+  gap: 2px;
+}
+
+.app .main-nav button,
+.app .settings-link {
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: var(--pole-radius-sm);
+  font-size: 13.5px;
+  font-weight: 560;
+  gap: 11px;
+  color: var(--muted);
+}
+
+.app .main-nav button svg,
+.app .settings-link svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.85;
+  opacity: 0.85;
+}
+
+.app .main-nav button:hover,
+.app .settings-link:hover {
+  background: var(--pole-surface-2);
+  color: var(--text);
+}
+
+.app .main-nav button.active,
+.app .settings-link.active {
+  background: var(--pole-surface-3);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.app .main-nav button.active svg,
+.app .settings-link.active svg {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.app .sidebar-section {
+  border-top: 1px solid var(--pole-hairline);
+  margin-top: 18px;
+  padding: 14px 6px 6px 12px;
+}
+
+.app .sidebar-playlists {
+  gap: 2px;
+  padding-inline: 0;
+}
+
+.app .sidebar-playlists button:not(.create-hint) {
+  padding: 6px 10px;
+  border-radius: var(--pole-radius-sm);
+  font-size: 13px;
+  gap: 10px;
+}
+
+.app .sidebar-playlists button:not(.create-hint):hover {
+  background: var(--pole-surface-2);
+}
+
+.app .sidebar-playlists button.active {
+  background: var(--pole-surface-3);
+  color: var(--text);
+}
+
+.app .playlist-mini {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--pole-surface-2);
+  color: var(--muted);
+}
+
+.app .create-hint {
+  margin: 6px 4px;
+  padding: 12px;
+  border-radius: var(--pole-radius-md);
+  border: 1px dashed var(--pole-hairline-strong);
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.app .create-hint:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+  background: var(--pole-surface-2);
+}
+
+.app .sidebar-bottom {
+  padding-top: 10px;
+  border-top: 1px solid var(--pole-hairline);
+  margin-top: 12px;
+}
+
+/* ==========================================================================
+   Topbar — floating translucent search bar
+   ========================================================================== */
+.app .topbar {
+  height: auto;
+  min-height: 60px;
+  padding: calc(12px + var(--pole-inset-top)) clamp(16px, 3vw, 32px) 10px;
+  background: var(--pole-glass);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  border-bottom: 1px solid var(--pole-hairline);
+}
+
+.app .global-search {
+  max-width: 440px;
+  height: 38px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  box-shadow: none;
+  gap: 8px;
+}
+
+.app .global-search:focus-within {
+  background: var(--pole-surface-1);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.app .global-search input {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 13.5px;
+}
+
+.app .global-search > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.app .global-search .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+/* Hide duplicate Settings button in topbar on desktop (it lives in sidebar-bottom) */
+@media (min-width: 761px) {
+  .app .topbar-actions {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Main content container
+   ========================================================================== */
+.app .main-content {
+  padding: 20px clamp(18px, 3.2vw, 36px) calc(124px + var(--pole-inset-bottom));
+}
+
+.app .page-content {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+/* ==========================================================================
+   Home View — calm editorial hierarchy
+   ========================================================================== */
+.app .listening-home {
+  gap: 28px;
+}
+
+.app .field-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: -8px;
+}
+
+.app .field-title .compact-add {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+.app .field-feature {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 28px;
+  padding: 26px 28px;
+  border-radius: var(--pole-radius-lg);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 9%, var(--pole-surface-1)) 0%,
+    var(--pole-surface-1) 60%
+  );
+  border: 1px solid var(--pole-hairline);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.app .field-feature.is-playing {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--pole-hairline));
+}
+
+.app .field-copy {
+  gap: 8px;
+  min-width: 0;
+}
+
+.app .field-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+}
+
+.app .field-copy strong {
+  font-family: inherit;
+  font-style: normal;
+  font-size: clamp(22px, 2.8vw, 30px);
+  font-weight: 740;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.app .field-copy p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.app .field-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.app .field-actions .listen {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app .field-actions .listen:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.app .field-actions .hero-next {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+
+.app .field-actions .hero-next:hover {
+  background: var(--pole-surface-3);
+}
+
+.app .feature-cover {
+  width: 148px;
+  height: 148px;
+  border-radius: var(--pole-radius-md);
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+}
+
+.app .feature-cover .cover {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: var(--pole-radius-md);
+}
+
+.app .section-heading {
+  margin-bottom: 14px;
+}
+
+/* Record shelf tiles */
+.app .music-shelf.field-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 16px;
+}
+
+.app .music-tile {
+  padding: 10px;
+  border-radius: var(--pole-radius-md);
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: start;
+  gap: 8px;
+}
+
+.app .music-tile:hover {
+  background: var(--pole-surface-1);
+  border-color: var(--pole-hairline);
+}
+
+.app .music-tile .tile-art {
+  border-radius: var(--pole-radius-sm);
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.app .music-tile .tile-art .cover {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: var(--pole-radius-sm);
+}
+
+.app .music-tile .tile-art > span {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.app .music-tile strong {
+  font-size: 13.5px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.app .music-tile small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   Library & Collection — streamlined single-level clarity
+   ========================================================================== */
+.app .collection-heading {
+  gap: 18px;
+  margin-bottom: 18px;
+  align-items: center;
+}
+
+.app .collection-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--pole-radius-md);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.app .collection-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.app .collection-icon.liked-icon {
+  background: color-mix(in srgb, var(--accent) 16%, var(--pole-surface-1));
+  color: var(--accent);
+}
+
+.app .collection-heading p {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.app .library-more summary {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  display: grid;
+  place-items: center;
+  list-style: none;
+}
+
+.app .library-more summary:hover {
+  background: var(--pole-surface-3);
+}
+
+.app .library-more[open] .action-list {
+  background: var(--pole-surface-1);
+  border: 1px solid var(--pole-hairline-strong);
+  border-radius: var(--pole-radius-md);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
+  padding: 6px;
+}
+
+.app .library-hub {
+  margin-bottom: 12px;
+}
+
+.app .library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app .library-filters button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app .library-filters button:hover {
+  background: var(--pole-surface-3);
+  color: var(--text);
+}
+
+.app .collection-toolbar {
+  padding: 10px 0 16px;
+  border-bottom: 1px solid var(--pole-hairline);
+  margin-bottom: 10px;
+  gap: 12px;
+}
+
+.app .round-play {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.app .round-play svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app .tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+}
+
+.app .tabs button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--pole-radius-pill);
+  font-size: 12.5px;
+  font-weight: 580;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+}
+
+.app .tabs button:hover {
+  color: var(--text);
+}
+
+.app .tabs button.active {
+  background: var(--pole-surface-1);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+/* ==========================================================================
+   TrackList — clean, airy rows
+   ========================================================================== */
+.app .track-header {
+  border-bottom: 1px solid var(--pole-hairline);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  padding: 8px 12px;
+}
+
+.app .track-row {
+  border-radius: var(--pole-radius-sm);
+  border-bottom: 0;
+  padding: 6px 12px;
+  transition: background-color 0.14s var(--pole-ease);
+}
+
+.app .track-row:hover {
+  background: var(--pole-surface-2);
+}
+
+.app .track-row.active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.app .track-row.active .track-info strong {
+  color: var(--accent);
+}
+
+.app .track-row .track-info strong {
+  font-size: 14px;
+  font-weight: 580;
+}
+
+.app .track-row .track-info small,
+.app .track-row .album-cell,
+.app .track-row .track-duration {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .app .track-row .favorite:not(.selected) {
+    opacity: 0;
+  }
+  .app .track-row:hover .favorite,
+  .app .track-row:focus-within .favorite {
+    opacity: 1;
+  }
+}
+
+/* Album / Playlist cards */
+.app .album-card {
+  padding: 12px;
+  border-radius: var(--pole-radius-md);
+  background: var(--pole-surface-1);
+  border: 1px solid var(--pole-hairline);
+}
+
+.app .album-card:hover {
+  background: var(--pole-surface-2);
+  border-color: var(--pole-hairline-strong);
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   Search View
+   ========================================================================== */
+.app .search-heading {
+  margin-bottom: 14px;
+}
+
+.app .search-controls {
+  margin-bottom: 20px;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   Player Bar — sleek floating/docked glass bar
+   ========================================================================== */
+.app .player-bar {
+  background: var(--pole-glass-strong);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  border-top: 1px solid var(--pole-hairline);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.16);
+  padding: 10px clamp(14px, 2.5vw, 24px);
+}
+
+.app .player-bar .now-playing .cover {
+  border-radius: var(--pole-radius-xs);
+}
+
+.app .player-bar .now-playing strong {
+  font-size: 13.5px;
+  font-weight: 620;
+}
+
+.app .player-bar .now-playing small {
+  font-size: 12px;
+}
+
+.app .player-bar .transport {
+  gap: 6px;
+}
+
+.app .player-bar .play-button {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--text);
+  color: var(--pole-surface-0);
+}
+
+.app .player-bar .play-button:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+.app .player-bar .transport .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.app .player-tools {
+  gap: 4px;
+}
+
+.app .player-tools input.volume {
+  width: 82px;
+}
+
+/* Queue drawer */
+.app .queue-panel {
+  background: var(--pole-glass-strong);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-inline-start: 1px solid var(--pole-hairline);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.25);
+}
+
+/* ==========================================================================
+   Expanded Player — serene full-screen view
+   ========================================================================== */
+.app .expanded-player {
+  background:
+    radial-gradient(
+      circle at 25% 25%,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      transparent 55%
+    ),
+    var(--pole-surface-0);
+}
+
+.app .expanded-artwork .expanded-art {
+  border-radius: var(--pole-radius-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+}
+
+.app .expanded-player .play-button {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.app .up-next {
+  border-radius: var(--pole-radius-md);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+}
+
+.app .expanded-bottom {
+  justify-content: center;
+  gap: 10px;
+}
+
+.app .expanded-bottom .expanded-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--pole-radius-pill);
+  background: var(--pole-surface-2);
+  border: 1px solid var(--pole-hairline);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 580;
+}
+
+.app .expanded-bottom .expanded-action:hover {
+  background: var(--pole-surface-3);
+  border-color: var(--pole-hairline-strong);
+}
+
+.app .expanded-bottom .expanded-action svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.lyrics-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   Modals, Settings & Studio cards
+   ========================================================================== */
+.app .modal-card {
+  background: var(--pole-surface-1);
+  border: 1px solid var(--pole-hairline-strong);
+  border-radius: var(--pole-radius-lg);
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.45);
+}
+
+.app .action-list button {
+  border-radius: var(--pole-radius-sm);
+  font-size: 13.5px;
+  font-weight: 520;
+}
+
+.app .action-list button:hover:not(:disabled) {
+  background: var(--pole-surface-2);
+}
+
+.app .settings-card,
+.app .studio-card,
+.app .setting-group {
+  background: var(--pole-surface-1);
+  border: 1px solid var(--pole-hairline);
+  border-radius: var(--pole-radius-md);
+}
+
+/* ==========================================================================
+   Mobile refinements (<= 760px)
+   ========================================================================== */
+@media (max-width: 760px) {
+  .app .player-bar .player-tools {
+    display: flex;
+    min-width: 0;
+    gap: 0;
+  }
+
+  .app .player-bar .player-tools > *:not(.lyrics-button) {
+    display: none !important;
+  }
+
+  .app .player-bar .player-tools > .lyrics-button {
+    display: inline-grid !important;
+    place-items: center;
+    width: 36px;
+    height: 40px;
+  }
+
+  .app .expanded-player .expanded-bottom .expanded-action svg {
+    display: block;
+  }
+  .app .topbar {
+    padding-inline: max(14px, var(--pole-inset-left))
+      max(14px, var(--pole-inset-right));
+  }
+
+  .app .main-content {
+    padding: 14px max(14px, var(--pole-inset-right))
+      calc(148px + var(--pole-inset-bottom)) max(14px, var(--pole-inset-left));
+  }
+
+  .app .field-feature {
+    grid-template-columns: 1fr;
+    padding: 18px;
+    gap: 16px;
+  }
+
+  .app .feature-cover {
+    width: 112px;
+    height: 112px;
+    order: -1;
+  }
+
+  .app .music-shelf.field-shelf {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 10px;
+  }
+
+  .app .mobile-nav {
+    background: var(--pole-glass-strong);
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    border-top: 1px solid var(--pole-hairline);
+  }
+
+  .app .mobile-nav button.active {
+    color: var(--accent);
+  }
+}

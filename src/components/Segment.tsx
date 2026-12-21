@@ -30,7 +30,13 @@ async function envelope(id: string) {
   const loud = Math.max(0.0001, ...levels);
   return levels.map((v) => Math.round((100 * v) / loud));
 }
-export function Segment({ id }: { id: string }) {
+export function Segment({
+  id,
+  showTools = false,
+}: {
+  id: string;
+  showTools?: boolean;
+}) {
   const [bars, setBars] = useState<number[]>(sampleFor(id)?.bars || []);
   const [a, start] = useState<number>(),
     [b, end] = useState<number>(),
@@ -61,7 +67,7 @@ export function Segment({ id }: { id: string }) {
     }, 40);
     return () => clearInterval(timer);
   }, [playing, enabled, a, b, id]);
-  if (!duration) return null;
+  if (!duration || (!bars.length && !showTools)) return null;
   return (
     <div className="segment" dir="ltr">
       {!!bars.length && (
@@ -80,43 +86,45 @@ export function Segment({ id }: { id: string }) {
           ))}
         </div>
       )}
-      <div className="segment-tools">
-        <button
-          aria-label={tr("Начало фрагмента")}
-          title={tr("Начало фрагмента")}
-          onClick={() => {
-            start(Math.max(0, Math.min(at(), duration - 0.3)));
-            end(undefined);
-            loop(false);
-          }}
-        >
-          A{a !== undefined && " " + formatTime(a)}
-        </button>
-        <button
-          aria-label={tr("Конец фрагмента")}
-          title={tr("Конец фрагмента")}
-          disabled={a === undefined || position < a + 0.25}
-          onClick={() => {
-            end(at());
-            seek(a!);
-            loop(true);
-          }}
-        >
-          B{b !== undefined && " " + formatTime(b)}
-        </button>
-        <button
-          aria-label={tr("Повтор фрагмента")}
-          title={tr("Повтор фрагмента")}
-          aria-pressed={enabled}
-          disabled={b === undefined}
-          onClick={() => {
-            if (!enabled) seek(a!);
-            loop(!enabled);
-          }}
-        >
-          <Repeat1 size={15} />
-        </button>
-      </div>
+      {showTools && (
+        <div className="segment-tools">
+          <button
+            aria-label={tr("Начало фрагмента")}
+            title={tr("Начало фрагмента")}
+            onClick={() => {
+              start(Math.max(0, Math.min(at(), duration - 0.3)));
+              end(undefined);
+              loop(false);
+            }}
+          >
+            A{a !== undefined && " " + formatTime(a)}
+          </button>
+          <button
+            aria-label={tr("Конец фрагмента")}
+            title={tr("Конец фрагмента")}
+            disabled={a === undefined || position < a + 0.25}
+            onClick={() => {
+              end(at());
+              seek(a!);
+              loop(true);
+            }}
+          >
+            B{b !== undefined && " " + formatTime(b)}
+          </button>
+          <button
+            aria-label={tr("Повтор фрагмента")}
+            title={tr("Повтор фрагмента")}
+            aria-pressed={enabled}
+            disabled={b === undefined}
+            onClick={() => {
+              if (!enabled) seek(a!);
+              loop(!enabled);
+            }}
+          >
+            <Repeat1 size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

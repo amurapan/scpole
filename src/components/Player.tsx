@@ -77,6 +77,7 @@ export function Player({
   onRoom: () => void;
 }) {
   const [menu, setMenu] = useState(false);
+  const [segmentTools, setSegmentTools] = useState(false);
   useEffect(() => {
     const open = () => setLyrics(true);
     window.addEventListener("pole:lyrics", open);
@@ -262,33 +263,15 @@ export function Player({
         </div>
         <div className="player-tools">
           <button
-            className="icon-button"
+            className="icon-button lyrics-button"
             aria-label={tr("Текст песни")}
+            title={tr("Текст песни")}
             onClick={() => setLyrics(true)}
           >
             <Music2 size={18} />
           </button>
           <button
-            className={`icon-button ${s.sleepAt ? "selected" : ""}`}
-            aria-label={
-              s.sleepAt ? tr("Выключить таймер сна") : tr("Таймер сна 30 минут")
-            }
-            title={
-              s.sleepAt ? tr("Отменить таймер сна") : tr("Сон через 30 минут")
-            }
-            onClick={() => setSleep(s.sleepAt ? 0 : 30)}
-          >
-            <Timer size={18} />
-          </button>
-          <button
-            className="icon-button eq-button"
-            aria-label={tr("Эквалайзер")}
-            onClick={onEqualizer}
-          >
-            <SlidersHorizontal size={18} />
-          </button>
-          <button
-            className={`icon-button ${s.queueOpen ? "selected" : ""}`}
+            className={`icon-button queue-button ${s.queueOpen ? "selected" : ""}`}
             aria-label={tr("Очередь воспроизведения")}
             onClick={() => s.set({ queueOpen: !s.queueOpen })}
           >
@@ -360,16 +343,6 @@ export function Player({
               <X />
             </button>
           </div>
-          <button
-            className="text-button room-entry"
-            onClick={() => {
-              s.set({ queueOpen: false });
-              onRoom();
-            }}
-          >
-            <Users size={18} />
-            {tr("Слушаем вместе")}
-          </button>
           {s.queue.length ? (
             <>
               <div className="queue-meta">
@@ -518,39 +491,24 @@ export function Player({
                   </button>
                 )}
               </div>
-              <PlaybackTimeline expanded />
+              <PlaybackTimeline expanded showSegmentTools={segmentTools} />
               {controls}
               <div className="expanded-bottom">
                 <button
-                  className="icon-button"
+                  className="text-button expanded-action"
                   aria-label={tr("Текст песни")}
                   onClick={() => setLyrics(true)}
                 >
-                  <Music2 size={19} />
+                  <Music2 size={17} />
+                  <span>{tr("Текст песни")}</span>
                 </button>
                 <button
-                  className="icon-button"
-                  aria-label={tr("Звук")}
-                  onClick={onEqualizer}
-                >
-                  <SlidersHorizontal size={19} />
-                </button>
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    s.set({ expanded: false });
-                    onRoom();
-                  }}
-                >
-                  <Users size={18} />
-                  {tr("Слушаем вместе")}
-                </button>
-                <button
-                  className="icon-button"
+                  className="text-button expanded-action"
                   aria-label={tr("Открыть очередь")}
                   onClick={() => s.set({ expanded: false, queueOpen: true })}
                 >
-                  <ListMusic />
+                  <ListMusic size={17} />
+                  <span>{tr("Очередь")}</span>
                 </button>
               </div>
               {s.error && (
@@ -618,6 +576,16 @@ export function Player({
               {tr("Текст песни")}
             </button>
             <button
+              aria-pressed={segmentTools}
+              onClick={() => {
+                setMenu(false);
+                setSegmentTools((v) => !v);
+              }}
+            >
+              <Repeat1 />
+              {tr("Повтор фрагмента")}
+            </button>
+            <button
               onClick={() => {
                 setMenu(false);
                 setAlternatives(true);
@@ -635,6 +603,16 @@ export function Player({
             >
               <SlidersHorizontal />
               {tr("Настроить звук")}
+            </button>
+            <button
+              onClick={() => {
+                setMenu(false);
+                s.set({ expanded: false });
+                onRoom();
+              }}
+            >
+              <Users />
+              {tr("Слушаем вместе")}
             </button>
             <button
               onClick={() => {

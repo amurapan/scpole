@@ -2388,7 +2388,6 @@ kbd {
     min-width: 175px;
     gap: 3px;
   }
-  .eq-button,
   .expand-button {
     display: none;
   }
@@ -2557,7 +2556,6 @@ kbd {
   .player-tools {
     min-width: 120px;
   }
-  .player-tools > .icon-button:first-child,
   .volume-icon {
     display: none;
   }
@@ -2897,7 +2895,7 @@ kbd {
   .player-tools > * {
     display: none !important;
   }
-  .player-tools > .icon-button:nth-child(3) {
+  .player-tools > .queue-button {
     display: flex !important;
     width: 27px;
   }

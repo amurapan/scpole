@@ -12,6 +12,7 @@ import "./flow.css";
 import "./studio.css";
 import "@fontsource/pt-serif/400-italic.css";
 import "./field.css";
+import "./redesign.css";
 import { Capacitor } from "@capacitor/core";
 class ErrorBoundary extends Component<
   {

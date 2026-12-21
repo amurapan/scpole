@@ -4,6 +4,7 @@ import { db } from "../core/db";
 import {
   activeLyric,
   parseLyrics,
+  pickBestLyric,
   saveLyrics,
   searchLyrics,
   type LyricResult,
@@ -13,7 +14,7 @@ import { formatTime, type Track } from "../core/model";
 import { task } from "../core/ui";
 import { Cover, Modal } from "./common";
 import { SingAlong, LyricSpectrum } from "./SingAlong";
-import { SkipBack, SkipForward, Play, Pause } from "lucide-react";
+import { SkipBack, SkipForward, Play, Pause, LoaderCircle } from "lucide-react";
 import { tr } from "../core/i18n";
 
 export function Lyrics({
@@ -24,7 +25,8 @@ export function Lyrics({
   onClose: () => void;
 }) {
   const stored = useLiveQuery(() => db.tracks.get(track.id), [track.id]);
-  const lyrics = stored?.lyrics || track.lyrics;
+  const [autoLyrics, setAutoLyrics] = useState<Track["lyrics"]>(undefined);
+  const lyrics = stored?.lyrics || track.lyrics || autoLyrics;
   const [editing, setEditing] = useState(false),
     [draft, setDraft] = useState(lyrics?.text || "");
   const [results, setResults] = useState<LyricResult[]>([]),
@@ -33,6 +35,8 @@ export function Lyrics({
   const [words, setWords] = useState(true),
     [visual, setVisual] = useState(!isNative);
   const controller = useRef<AbortController | null>(null);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
   const position = usePlayer((s) => s.position);
   const playing = usePlayer((s) => s.playing);
   const offsetSeconds = lyrics?.offset || 0;
@@ -48,6 +52,45 @@ export function Lyrics({
     if (line && line.time >= 0) seek(Math.max(0, line.time - offsetSeconds));
   };
   useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (track.lyrics?.text) return;
+    let active = true;
+    const c = new AbortController();
+    controller.current?.abort();
+    controller.current = c;
+    void (async () => {
+      const saved = await db.tracks.get(track.id);
+      if (!active || c.signal.aborted || saved?.lyrics?.text || editingRef.current)
+        return;
+      setBusy(true);
+      setError("");
+      try {
+        const found = await searchLyrics(track, c.signal);
+        if (!active || c.signal.aborted || editingRef.current) return;
+        const best = pickBestLyric(found);
+        const text =
+          best?.syncedLyrics ||
+          best?.plainLyrics ||
+          (best?.instrumental ? "♪" : "");
+        if (text) {
+          setAutoLyrics({ text, offset: 0, source: "LRCLIB" });
+          await saveLyrics(track, text, 0, "LRCLIB");
+          setResults([]);
+        } else {
+          setResults(found);
+          setError(tr("Текст не найден. Можно вставить свой."));
+        }
+      } catch (e) {
+        if (active && !c.signal.aborted) setError((e as Error).message);
+      } finally {
+        if (active && !c.signal.aborted) setBusy(false);
+      }
+    })();
+    return () => {
+      active = false;
+      c.abort();
+    };
+  }, [track.id]);
   // The player stores a clock correction. The controls show how much later the lyrics appear.
   const offset = (amount: number) => {
     if (timed && lyrics)
@@ -207,6 +250,8 @@ export function Lyrics({
         <button
           className="secondary-button"
           onClick={() => {
+            controller.current?.abort();
+            setBusy(false);
             setDraft(lyrics?.text || "");
             setEditing(!editing);
           }}
@@ -222,14 +267,12 @@ export function Lyrics({
               key={r.id}
               onClick={() =>
                 task(async () => {
-                  await saveLyrics(
-                    track,
+                  const text =
                     r.syncedLyrics ||
-                      r.plainLyrics ||
-                      (r.instrumental ? "♪" : ""),
-                    0,
-                    "LRCLIB",
-                  );
+                    r.plainLyrics ||
+                    (r.instrumental ? "♪" : "");
+                  setAutoLyrics({ text, offset: 0, source: "LRCLIB" });
+                  await saveLyrics(track, text, 0, "LRCLIB");
                   setResults([]);
                   setEditing(false);
                 })
@@ -249,6 +292,7 @@ export function Lyrics({
           onSubmit={(e) => {
             e.preventDefault();
             task(async () => {
+              setAutoLyrics(undefined);
               await saveLyrics(track, draft);
               setEditing(false);
             });
@@ -268,13 +312,21 @@ export function Lyrics({
         </form>
       ) : (
         <>
-          {!lines.length && (
-            <p>
-              {tr(
-                "Найди текст песни или добавь свой. Сохранённый текст доступен без сети.",
-              )}
-            </p>
-          )}
+          {!lines.length &&
+            (busy ? (
+              <p className="lyrics-status">
+                <LoaderCircle className="spin" size={16} />
+                {tr("Ищем…")}
+              </p>
+            ) : (
+              !error && (
+                <p>
+                  {tr(
+                    "Найди текст песни или добавь свой. Сохранённый текст доступен без сети.",
+                  )}
+                </p>
+              )
+            ))}
           {lyrics && timed && (
             <small className="subtle">
               {lyrics.source} · {tr("Нажми на строку, чтобы перемотать")}

@@ -31,14 +31,16 @@ function useClock(
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const draw = useRef(onFrame);
+  const sync = useRef({ pos: position, at: performance.now() });
+  draw.current = onFrame;
   useLayoutEffect(() => {
-    draw.current = onFrame;
-    onFrame(
+    sync.current = { pos: position, at: performance.now() };
+    draw.current(
       playing && audio && !audio.paused && !isNative
         ? audio.currentTime
         : position,
     );
-  });
+  }, [position, playing]);
   useEffect(() => {
     const node = ref.current;
     if (!node || !playing) return;
@@ -46,12 +48,20 @@ function useClock(
     let visible = false,
       raf = 0;
     function step() {
-      if (audio && !audio.paused && !isNative) draw.current(audio.currentTime);
+      if (!isNative && audio && !audio.paused) {
+        draw.current(audio.currentTime);
+      } else if (isNative) {
+        const elapsed = Math.min(
+          1,
+          Math.max(0, (performance.now() - sync.current.at) / 1000),
+        );
+        draw.current(sync.current.pos + elapsed);
+      }
       raf = requestAnimationFrame(step);
     }
     function update() {
       cancelAnimationFrame(raf);
-      if (visible && !document.hidden && !reduced.matches && !isNative) step();
+      if (visible && !document.hidden && !reduced.matches) step();
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -164,7 +174,7 @@ const Phrase = memo(
     a.demo === b.demo,
 );
 
-export function SingAlong({
+export const SingAlong = memo(function SingAlong({
   lines,
   position,
   duration,
@@ -209,13 +219,21 @@ export function SingAlong({
   };
   const host = useClock(paint, playing, position);
   const scrollTimer = useRef(0);
+  const scrollAnim = useRef(0);
   const manualMode = () => {
     if (starts < 0 || demo) return;
+    cancelAnimationFrame(scrollAnim.current);
     setManual(true);
     window.clearTimeout(scrollTimer.current);
     scrollTimer.current = window.setTimeout(() => setManual(false), 5000);
   };
-  useEffect(() => () => window.clearTimeout(scrollTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(scrollTimer.current);
+      cancelAnimationFrame(scrollAnim.current);
+    },
+    [],
+  );
   const jump = (t: number) => {
     setManual(false);
     seeker.current(Math.max(0, t - offset));
@@ -235,13 +253,23 @@ export function SingAlong({
     );
     if (!row || manual) return;
     const center = (animate: boolean) => {
-      el.scrollTo({
-        top: row.offsetTop + (row.offsetHeight - el.clientHeight) / 2,
-        behavior:
-          animate && !matchMedia("(prefers-reduced-motion:reduce)").matches
-            ? "smooth"
-            : "instant",
-      });
+      cancelAnimationFrame(scrollAnim.current);
+      const target = row.offsetTop + (row.offsetHeight - el.clientHeight) / 2;
+      if (!animate || matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        el.scrollTop = target;
+        return;
+      }
+      const start = el.scrollTop;
+      const delta = target - start;
+      if (Math.abs(delta) < 1) return;
+      const started = performance.now();
+      const dur = 340;
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - started) / dur);
+        el.scrollTop = start + delta * (1 - (1 - t) ** 3);
+        if (t < 1) scrollAnim.current = requestAnimationFrame(tick);
+      };
+      scrollAnim.current = requestAnimationFrame(tick);
     };
     center(previous.current === lines);
     previous.current = lines;
@@ -252,7 +280,10 @@ export function SingAlong({
     });
     resize.observe(el);
     resize.observe(row);
-    return () => resize.disconnect();
+    return () => {
+      cancelAnimationFrame(scrollAnim.current);
+      resize.disconnect();
+    };
   }, [current, lines, words, manual, offset]);
   return (
     <div
@@ -305,7 +336,7 @@ export function SingAlong({
       )}
     </div>
   );
-}
+});
 
 // A single smooth contour beneath the words, sampled from the active graph.
 export function LyricSpectrum({ playing }: { playing: boolean }) {

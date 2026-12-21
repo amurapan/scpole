@@ -383,7 +383,7 @@ export function Studio({ initialTab = "wave" }: { initialTab?: string }) {
       {tab === "integrations" && <Integrations />}
       {moments && <Moments tracks={items} onClose={() => setMoments(false)} />}
       {lyrics && current && (
-        <Lyrics track={current} onClose={() => setLyrics(false)} />
+        <Lyrics key={current.id} track={current} onClose={() => setLyrics(false)} />
       )}
     </div>
   );

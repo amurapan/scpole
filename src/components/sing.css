@@ -18,6 +18,7 @@
   overflow: hidden;
   pointer-events: none;
   background: #18171e;
+  transform: translateZ(0);
 }
 .sing-haze img {
   position: absolute;
@@ -25,7 +26,6 @@
   height: 125%;
   inset: -12% -9%;
   object-fit: cover;
-  filter: blur(66px) saturate(1.65);
 }
 .sing-haze:after {
   content: "";
@@ -168,13 +168,13 @@
   padding: 0.27em 0;
   overflow-wrap: anywhere;
   transition:
-    opacity 0.45s,
-    filter 0.48s,
-    transform 0.54s cubic-bezier(0.22, 0.76, 0.15, 1);
+    opacity 0.36s ease,
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: left center;
-  opacity: 0.26;
-  filter: blur(4px);
-  transform: scale(0.88);
+  opacity: 0.28;
+  transform: scale(0.94);
+  will-change: transform, opacity;
+  contain: layout style;
 }
 .sing-row .sing-unit,
 .sing-unit button,
@@ -183,19 +183,17 @@
   line-height: inherit;
 }
 .sing-list [data-depth="1"] {
-  opacity: 0.5;
-  filter: blur(1.35px);
-  transform: scale(0.935);
+  opacity: 0.65;
+  transform: scale(0.985);
 }
 .sing-list [data-depth="2"] {
-  opacity: 0.36;
-  filter: blur(3px);
+  opacity: 0.44;
+  transform: scale(0.96);
 }
 .sing-list [aria-current="true"] {
   color: #fff;
   opacity: 1;
-  filter: none;
-  transform: none;
+  transform: scale(1);
 }
 .sing-row[aria-current="true"] .sing-ink {
   --played: -15%;

@@ -74,14 +74,42 @@ export interface LyricResult {
   syncedLyrics: string | null;
   instrumental: boolean;
 }
-export async function searchLyrics(
-  track: Track,
+const UNKNOWN_ARTIST =
+  /^(неизвестный исполнитель|unknown artist|unknown|various artists)$/i;
+const TITLE_NOISE =
+  /\s*[\[(](?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?\s*video|visualizer)|lyrics?|audio|hd|hq|4k|explicit|clean|live(?:\s+at[^)\]]*)?|remaster(?:ed)?(?:\s+\d{4})?|feat\.?[^)\]]*|ft\.?[^)\]]*)[\])]/gi;
+const FEAT_TAIL = /\s+(?:feat\.?|ft\.?)\s+.+$/i;
+const ARTIST_NOISE = /\s*(?:-\s*topic|vevo|official)$/i;
+
+export function cleanLyricQuery(title: string, artist: string) {
+  const cleanTitle = title
+    .replace(TITLE_NOISE, "")
+    .replace(FEAT_TAIL, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  let cleanArtist = artist
+    .replace(ARTIST_NOISE, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (UNKNOWN_ARTIST.test(cleanArtist)) cleanArtist = "";
+  const split = cleanTitle.match(/^(.+?)\s[-–—]\s(.+)$/);
+  if (
+    split &&
+    (!cleanArtist ||
+      cleanTitle.toLowerCase().startsWith(cleanArtist.toLowerCase()))
+  ) {
+    const [, left, right] = split;
+    if (!cleanArtist) cleanArtist = left.trim();
+    return { title: right.trim(), artist: cleanArtist };
+  }
+  return { title: cleanTitle || title.trim(), artist: cleanArtist };
+}
+
+async function queryLrclib(
+  params: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<LyricResult[]> {
-  const q = new URLSearchParams({
-    track_name: track.title,
-    artist_name: track.artist,
-  });
+  const q = new URLSearchParams(params);
   const response = await fetch(`https://lrclib.net/api/search?${q}`, {
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
@@ -90,14 +118,51 @@ export async function searchLyrics(
   if (!response.ok) throw Error(`LRCLIB: ${response.status}`);
   const data = await response.json();
   if (!Array.isArray(data)) throw Error("LRCLIB: некорректный ответ");
-  return data
-    .filter((r) => typeof r.id === "number" && typeof r.trackName === "string")
-    .sort(
-      (a, b) =>
-        Math.abs(a.duration - track.duration) -
-        Math.abs(b.duration - track.duration),
-    )
+  return data.filter(
+    (r) => typeof r.id === "number" && typeof r.trackName === "string",
+  );
+}
+
+export async function searchLyrics(
+  track: Track,
+  signal?: AbortSignal,
+): Promise<LyricResult[]> {
+  const { title, artist } = cleanLyricQuery(track.title, track.artist);
+  if (!title && !artist) return [];
+  let results = await queryLrclib(
+    artist ? { track_name: title, artist_name: artist } : { track_name: title },
+    signal,
+  );
+  if (!results.length && artist) {
+    results = await queryLrclib({ q: `${artist} ${title}` }, signal);
+  }
+  if (!results.length) {
+    results = await queryLrclib({ q: title }, signal);
+  }
+  const hasLyrics = (r: LyricResult) =>
+    r.syncedLyrics?.trim() ? 2 : r.plainLyrics?.trim() ? 1 : 0;
+  return results
+    .sort((a, b) => {
+      if (track.duration > 0) {
+        const diffA = Math.abs(a.duration - track.duration);
+        const diffB = Math.abs(b.duration - track.duration);
+        if (Math.abs(diffA - diffB) > 3) return diffA - diffB;
+      }
+      const rank = hasLyrics(b) - hasLyrics(a);
+      if (rank !== 0) return rank;
+      return track.duration > 0
+        ? Math.abs(a.duration - track.duration) -
+            Math.abs(b.duration - track.duration)
+        : 0;
+    })
     .slice(0, 20);
+}
+export function pickBestLyric(results: LyricResult[]): LyricResult | undefined {
+  return (
+    results.find((r) => Boolean(r.syncedLyrics?.trim())) ||
+    results.find((r) => Boolean(r.plainLyrics?.trim())) ||
+    results.find((r) => r.instrumental)
+  );
 }
 export async function saveLyrics(
   track: Track,

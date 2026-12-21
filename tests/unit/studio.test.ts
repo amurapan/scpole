@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { parseLyrics, activeLyric } from "../../src/core/lyrics";
+import { describe, expect, it, vi } from "vitest";
+import {
+  parseLyrics,
+  activeLyric,
+  pickBestLyric,
+  cleanLyricQuery,
+  searchLyrics,
+} from "../../src/core/lyrics";
 import { parseGraphicEQ, exportGraphicEQ } from "../../src/core/sound";
 import { parseTrackText } from "../../src/core/transfer";
 import {
@@ -33,6 +39,80 @@ describe("lyrics timing", () => {
     expect(parseLyrics("One\nTwo").map((l) => l.time)).toEqual([-1, -1]);
     expect(parseLyrics("[offset:-5000]\n[00:01]One")[0].time).toBe(0);
     expect(activeLyric(parseLyrics("One"), 20)).toBe(-1);
+  });
+  it("prefers synced lyrics over plain lyrics when picking best match", () => {
+    const plain = {
+      id: 1,
+      trackName: "Song",
+      artistName: "Artist",
+      duration: 180,
+      plainLyrics: "Plain",
+      syncedLyrics: null,
+      instrumental: false,
+    };
+    const synced = {
+      id: 2,
+      trackName: "Song",
+      artistName: "Artist",
+      duration: 181,
+      plainLyrics: "Plain",
+      syncedLyrics: "[00:01.00]Synced",
+      instrumental: false,
+    };
+    expect(pickBestLyric([plain, synced])?.id).toBe(2);
+    expect(pickBestLyric([plain])?.id).toBe(1);
+    expect(pickBestLyric([])).toBeUndefined();
+  });
+  it("cleans noisy video/topic metadata and extracts artist from title when missing", () => {
+    expect(
+      cleanLyricQuery(
+        "Linkin Park - Numb (Official Music Video) [HD]",
+        "Неизвестный исполнитель",
+      ),
+    ).toEqual({ title: "Numb", artist: "Linkin Park" });
+    expect(
+      cleanLyricQuery("Numb (feat. Jay-Z) [Lyrics]", "Linkin Park - Topic"),
+    ).toEqual({ title: "Numb", artist: "Linkin Park" });
+  });
+  it("falls back to free-text LRCLIB search when structured query returns empty", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: 10,
+            trackName: "Numb",
+            artistName: "Linkin Park",
+            duration: 185,
+            plainLyrics: "Plain",
+            syncedLyrics: "[00:01.00]Synced",
+            instrumental: false,
+          },
+        ],
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const results = await searchLyrics({
+        id: "t1",
+        source: "youtube",
+        title: "Numb (Official Video)",
+        artist: "Linkin Park - Topic",
+        duration: 0,
+        addedAt: 1,
+        updatedAt: 1,
+        deleted: false,
+        liked: false,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(results[0]?.id).toBe(10);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 it("round-trips GraphicEQ, interpolates arbitrary bands and rejects invalid gains", () => {

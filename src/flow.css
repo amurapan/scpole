@@ -436,10 +436,6 @@ html {
   box-shadow: none;
   background: var(--md-surface-container);
 }
-.player-bar .player-tools .eq-button,
-.player-bar .player-tools > button:first-child {
-  display: none;
-}
 .player-bar .cover {
   border-radius: 8px;
 }

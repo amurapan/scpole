@@ -4,7 +4,13 @@ import { usePlayer, seek } from "../core/player";
 import { formatTime } from "../core/model";
 import { tr } from "../core/i18n";
 
-export function PlaybackTimeline({ expanded = false }: { expanded?: boolean }) {
+export function PlaybackTimeline({
+  expanded = false,
+  showSegmentTools = false,
+}: {
+  expanded?: boolean;
+  showSegmentTools?: boolean;
+}) {
   const id = usePlayer((s) => s.queue[s.index]?.id);
   const input = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -81,7 +87,7 @@ export function PlaybackTimeline({ expanded = false }: { expanded?: boolean }) {
   return (
     <div className="timeline" dir="ltr">
       <span ref={label}>{formatTime(usePlayer.getState().position)}</span>
-      {expanded && id && <Segment key={id} id={id} />}
+      {expanded && id && <Segment key={id} id={id} showTools={showSegmentTools} />}
       <input
         ref={input}
         aria-label={tr("Позиция воспроизведения")}
