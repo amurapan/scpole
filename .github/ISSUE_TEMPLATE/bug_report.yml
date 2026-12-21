@@ -1,0 +1,62 @@
+name: Сообщить об ошибке
+description: Описать сбой, проблему воспроизведения или интерфейса
+title: "[Ошибка] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Не прикладывайте токены доступа, ключи подписи, файлы `.env` и личные cookies.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Платформа
+      options:
+        - Android
+        - Linux (App / Electron)
+        - Windows (App / Electron)
+        - Веб-плеер (браузер / PWA)
+        - Сервер синхронизации (Docker / Node)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия Поля
+      description: Например, 1.7.2 или хеш коммита
+      placeholder: "1.7.2"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Устройство / ОС / браузер
+      placeholder: "Android 15 / NixOS / Windows 11 / Chromium 135"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Что произошло?
+      description: Коротко опишите проблему и ожидаемое поведение
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести
+      placeholder: |
+        1. Открыть...
+        2. Нажать...
+        3. Увидеть ошибку...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи или скриншоты
+      description: Прикрепите скриншот или текст ошибки, если есть
