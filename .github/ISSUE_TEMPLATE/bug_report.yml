@@ -1,31 +1,31 @@
-name: Сообщить об ошибке
-description: Описать сбой, проблему воспроизведения или интерфейса
-title: "[Ошибка] "
+name: Bug report
+description: Report a crash, playback issue, or UI defect
+title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Спасибо за отчёт! Не прикладывайте токены доступа, ключи подписи, файлы `.env` и личные cookies.
+        Thanks for reporting! Please do **not** attach access tokens, signing keys, `.env` files, or personal cookies.
 
   - type: dropdown
     id: platform
     attributes:
-      label: Платформа
+      label: Platform
       options:
         - Android
-        - Linux (App / Electron)
-        - Windows (App / Electron)
-        - Веб-плеер (браузер / PWA)
-        - Сервер синхронизации (Docker / Node)
+        - Linux (Desktop / Electron)
+        - Windows (Desktop / Electron)
+        - Web Player (Browser / PWA)
+        - Sync Server (Docker / Node)
     validations:
       required: true
 
   - type: input
     id: version
     attributes:
-      label: Версия Поля
-      description: Например, 1.7.2 или хеш коммита
+      label: Pole version
+      description: For example, 1.7.2 or a commit hash
       placeholder: "1.7.2"
     validations:
       required: true
@@ -33,30 +33,30 @@ body:
   - type: input
     id: device
     attributes:
-      label: Устройство / ОС / браузер
+      label: Device / OS / Browser
       placeholder: "Android 15 / NixOS / Windows 11 / Chromium 135"
 
   - type: textarea
     id: description
     attributes:
-      label: Что произошло?
-      description: Коротко опишите проблему и ожидаемое поведение
+      label: What happened?
+      description: Briefly describe the issue and the expected behavior
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Как воспроизвести
+      label: Steps to reproduce
       placeholder: |
-        1. Открыть...
-        2. Нажать...
-        3. Увидеть ошибку...
+        1. Open...
+        2. Click...
+        3. See error...
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: Логи или скриншоты
-      description: Прикрепите скриншот или текст ошибки, если есть
+      label: Logs or screenshots
+      description: Attach a screenshot or error message if available

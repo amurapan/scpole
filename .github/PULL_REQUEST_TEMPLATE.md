@@ -1,14 +1,14 @@
-## Что изменено
+## Summary
 
-<!-- Коротко опишите суть изменений и зачем они нужны -->
+<!-- Briefly describe what changed and why -->
 
-## Проверка
+## Verification
 
-- [ ] `npm run check` (TypeScript, тесты, проверка словарей)
+- [ ] `npm run check` (TypeScript, unit/server tests, and localization checks)
 - [ ] `npm run build`
-- [ ] `npm run test:e2e` (если затронут интерфейс или сценарии пользователя)
-- [ ] Скриншоты до/после приложены (если менялся UI)
+- [ ] `npm run test:e2e` (if UI or user flows changed)
+- [ ] Before/after screenshots attached (for UI changes)
 
-## Примечания
+## Notes
 
-<!-- Ограничения, непроверенные платформы или открытые вопросы -->
+<!-- Known limitations, untested platforms, or open questions -->

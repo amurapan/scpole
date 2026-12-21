@@ -1,47 +1,47 @@
-# Поле 1.7.0: соответствие референсу
+# Pole 1.7.0: Reference Feature Parity
 
-Референс: [getsoundcloud.app](https://getsoundcloud.app/) и страницы функций, просмотренные 13 декабря 2026 года. Здесь перечислена фактическая реализация. Полное совпадение со всеми возможностями чужого сервиса не достигнуто; интерфейс не выдаёт отсутствующие сервисы за работающие.
+Reference: [getsoundcloud.app](https://getsoundcloud.app/) and its feature pages, reviewed on December 13, 2026. This document lists the actual implementation. Full parity with every feature of a third-party service is not claimed, and the UI never presents missing services as working.
 
-## Сайт
+## Website
 
-Опубликован на [Vercel](https://pole-music.vercel.app/); веб-плеер доступен по `/app/`. [Настройки публикации](DEPLOYMENT.md).
+Deployed to [Vercel](https://pole-music.vercel.app/); the web player is available at `/app/`. See [DEPLOYMENT.md](DEPLOYMENT.md) for deployment details.
 
-Отдельная страница `/site/` с собственным оформлением Поля: крупная типографика, анимированная волна, интерактивные демонстрации настроения/текстов/EQ/тем, настоящий синтезированный аккорд, разделы функций, загрузок, бесплатного использования, FAQ и новостей. Адаптируется к телефону, учитывает уменьшение анимации, ведёт в нужные разделы приложения. Исходные тексты и изображения чужого сайта не копировались.
+A standalone `/site/` page with Pole's own visual identity: large typography, animated waveform, interactive mood/lyrics/EQ/theme demos, a synthesized chord preview, feature overview, downloads, free-use notes, FAQ, and release notes. Responsive on mobile, respects reduced motion, and links straight into app sections. No copy or artwork from the reference site was used.
 
-Кнопки загрузки получают реальные файлы из GitHub Releases. Пока 1.7.0 не опубликован, сайт предлагает последний опубликованный выпуск; локальные сборки не становятся публичными автоматически. iOS/macOS обозначены как сборка из исходников, а не готовые проверенные приложения.
+Download buttons fetch real release assets from GitHub Releases. Until a version is published on GitHub, the site offers the latest published release; local builds are not published automatically. iOS/macOS are marked as build-from-source rather than prebuilt verified binaries.
 
-## Функции приложения
+## App Features
 
-| Область референса | Реализация Поля | Граница реализации |
+| Reference area | Pole implementation | Implementation boundary |
 | --- | --- | --- |
-| Волна, предпочтения, настроение | Настройки языка трека, свежести, скрытия лайков; учёт истории, пропусков и суперлайков; поиск по настроению; профиль жанров | Правила и метаданные, не нейросетевой анализ аудио. Язык используется только при наличии метаданных |
-| Моменты | Реальное короткое прослушивание, свайпы/стрелки, лайк, суперлайк, переход к целому треку | Фрагмент выбирается по длительности, не по анализу припева |
-| Тексты и караоке | LRCLIB, свой текст/LRC, несколько временных меток, слова enhanced LRC, смещение, подсветка, перемотка | Доступность и точность внешних текстов зависят от LRCLIB; сохранённые тексты работают офлайн |
-| Эквалайзер | 10 полос, 11 пресетов, преамп, автоматический запас по уровню, импорт/экспорт GraphicEQ | GraphicEQ интерполируется на 10 полос; параметрические фильтры APO не заявлены |
-| Эффекты | Скорость, независимый питч, реверберация, 8D-панорама, бас, готовые сочетания, эффекты отдельного трека | WebAudio/AudioWorklet и нативный Android DSP используют разные алгоритмы; студийное качество time-stretch не заявлено |
-| Видео | Прикрепление MP4/WebM или прямого HTTPS-файла, синхронизация с музыкой, цикл | Автоматического каталога клипов нет. Локальный файл остаётся на устройстве; ссылка синхронизируется |
-| Голос | Распознавание через поддерживаемый браузер, текстовый ввод, составные команды, управление музыкой, поиском, таймером, громкостью и эффектами; системная озвучка | Нет офлайн-STT, wake word, LLM-диалога, собственных нейроголосов и обучения голоса. Браузер может использовать облачное распознавание |
-| Темы | Шесть тем, предпросмотр с возвратом, акцент, обои с размытием/затемнением, пользовательский CSS | Собственные локальные темы; общего магазина/модерации тем нет |
-| Плеер | Мини-окно Electron поверх окон, восстановление размера, горячие клавиши, визуализатор настоящего сигнала web/desktop | Порядок пяти кнопок управления меняется перетаскиванием или стрелками; обложка сохраняется отдельной кнопкой. Нативный спектр Android не реализован |
-| Комнаты | До 10 участников, приглашения, публичный список на выбранном сервере, очередь/голосование, синхронизация доступного онлайн-трека | Требуется сервер Поля и доступ гостей к нему. Локальные файлы владельца не раздаются. Это не глобальная сеть комнат референса |
-| Чат | Общие и личные сообщения, AES-GCM и ECDH P-256, сохранённые сообщения, отправка ссылки на трек | Нет глобальных аккаунтов, входящих запросов от незнакомцев, GIF-каталога и push-уведомлений. Ключи привязаны к сессии; самостоятельной проверки личности по ключу нет |
-| ListenBrainz и Last.fm | Now playing, порог прослушивания, очередь и повтор отправки, отключение, настройка аккаунта | Нужны собственные реквизиты. Протоколы проверены с тестовыми ответами, реальные аккаунты в этой сессии не подключались |
-| Discord | Настоящий локальный IPC Rich Presence: трек/исполнитель/активность, время, обложка, строка текста, скрытие паузы, очистка статуса | Нужны установленный Discord и собственный Application ID; тест IPC использует локальный имитатор Discord |
-| Импорт | Существующий Spotify, новый публичный Яндекс users/playlist, TXT/CSV с кавычками и заголовками/табличный список, проверка соответствий перед сохранением | Перенос метаданных, не закрытого аудио. Не все форматы ссылок Яндекса поддержаны; для них есть текстовый перенос |
-| Плейлисты | Своя обложка, удаление повторов одной записи, перемешивание выбранных позиций, сохранение/синхронизация | Данные остаются в библиотеке Поля |
-| Офлайн, коллекция, статистика | Существующие файлы/загрузки, плейлисты/лайки/заметки, резервная копия, синхронизация, итоги, распознавание музыки, радио, кроссфейд, таймер | Сохранены и проверяются общей регрессией; доступность внешних каталогов не гарантирована |
+| Wave, preferences, mood | Track language filter, freshness, hide likes; history, skips, and super-likes weighting; mood search; genre profile | Rules and metadata only — not neural audio analysis. Language filtering only applies when metadata is present. |
+| Moments | Real short preview playback, swipes/arrow keys, like, super-like, jump to full track | Clip position is chosen by duration, not chorus detection. |
+| Lyrics & karaoke | LRCLIB, custom text/LRC, multiple timestamps, enhanced LRC word timing, offset, highlighting, click-to-seek | Availability and accuracy depend on LRCLIB; saved lyrics work offline. |
+| Equalizer | 10 bands, 11 presets, preamp, auto headroom, GraphicEQ import/export | GraphicEQ is interpolated onto 10 bands; parametric APO filters are not claimed. |
+| Effects | Speed, independent pitch, reverb, 8D panning, bass boost, presets, per-track effects | WebAudio/AudioWorklet and native Android DSP use different algorithms; studio-grade time-stretching is not claimed. |
+| Video | Attach local MP4/WebM or direct HTTPS video URL, synced playback, loop | No automatic music video catalog. Local files stay on the device; URLs sync. |
+| Voice | Browser speech recognition, text input, compound commands (playback, search, timer, volume, effects), system TTS | No offline STT, wake word, LLM chat, custom neural voices, or voice training. Browsers may use cloud speech recognition. |
+| Themes | Six built-in themes, live preview with revert, accent color, blurred/dimmed wallpaper, custom CSS | Local themes only; no shared theme store or moderation. |
+| Player | Always-on-top Electron mini-window, size restore, hotkeys, real-signal visualizer on web/desktop | Order of five control buttons is customizable via drag or arrows; cover export is a separate button. Native Android spectrum is not implemented. |
+| Rooms | Up to 10 participants, invites, public listing on the selected server, queue/voting, synced online track playback | Requires a Pole server reachable by guests. Owner's local files are not redistributed. Not a global network of rooms. |
+| Chat | Room and private messages, AES-GCM & ECDH P-256, saved messages, track link sharing | No global accounts, stranger message requests, GIF catalog, or push notifications. Keys are session-scoped without independent identity verification. |
+| ListenBrainz & Last.fm | Now playing, scrobble threshold, retry queue, toggle, account setup | Requires your own credentials. Protocols tested with mocked responses; real accounts were not connected during validation. |
+| Discord | Real local IPC Rich Presence: track/artist/activity, elapsed time, cover, lyric line, hide when paused, clear status | Requires desktop Discord and your own Application ID; IPC tests use a local mock Discord server. |
+| Import | Existing Spotify import, public Yandex Music `users/playlist`, TXT/CSV with quotes and headers, match review before saving | Metadata transfer only, not proprietary audio. Not all Yandex link formats are supported; use text import as fallback. |
+| Playlists | Custom cover, duplicate removal, shuffle selected range, save & sync | Data stays in your Pole library. |
+| Offline, collection, recap | Local files/downloads, playlists/likes/notes, ZIP backup, sync, listening recap, recognition, radio, crossfade, sleep timer | Preserved and covered by regression tests; availability of external catalogs is not guaranteed. |
 
-Для чата необходим безопасный контекст WebCrypto: HTTPS, localhost либо приложение. Сервер хранит шифротекст и служебные метаданные; общий ключ доступен всем с приглашением. Это не аудированная система аутентификации личности. Переписка комнаты хранится в памяти сервера до закрытия/истечения срока; избранное — локально.
+Chat requires a WebCrypto secure context: HTTPS, `localhost`, or the native app. The server stores ciphertext and routing metadata; the shared room key is accessible to anyone with the invite. This is not an audited identity-verification system. Room chat lives in server memory until closed or expired; saved messages stay local.
 
-Скробблинг Android считает прослушивание в нативном сервисе при выключенном экране. Накопленные записи передаются в очередь приложения при его следующей активности и отправляются при доступном подключении. Секреты интеграций хранятся на сервере Поля, а не в нативных настройках звука.
+Android scrobbling counts playback in the native foreground service with the screen off. Accumulated scrobbles flush into the app queue on the next activity and submit when connectivity is available. Integration secrets live on the Pole server, never inside native audio settings.
 
-## Возможности, которые не перенесены
+## Out of Scope / Not Ported
 
-- Авторизация в SoundCloud с переносом личного аккаунта, его подписок, комментариев и реакций. Публичный поиск и доступные потоки SoundCloud уже поддерживаются Полем.
-- STAR, чужая платёжная система, Go+/UQ и закрытые серверные возможности. Нет возможности законно выдать себе доступ к чужим подпискам или инфраструктуре.
-- Закрытые голосовые модели и разговорный ассистент референса; глобальная социальная сеть и уведомления её пользователей.
-- Готовые подписанные сборки macOS/iOS. Для iOS сохранён проект, но выпуск 1.7.0 на устройстве Apple не проверен.
+- SoundCloud account login with personal subscriptions, comments, and likes. Public SoundCloud search and available streams are already supported.
+- STAR, third-party billing, Go+/UQ, and closed server-side features. Access to someone else's subscriptions or infrastructure cannot be granted.
+- Proprietary voice models and conversational assistants; global social graph and push notifications.
+- Prebuilt signed macOS/iOS releases. An experimental iOS Xcode project is kept in the repo, but version 1.7.0 is not verified on Apple hardware.
 
-## Проверка и воспроизведение
+## Verification & Reproduction
 
-Команды: `npm run check`, `npm run build`, `npm run test:e2e`, `npm run native:sync`, `node scripts/android-release.mjs`. Подробные результаты и условия среды находятся в [VALIDATION.md](VALIDATION.md). Новые строки добавлены во все 15 словарей; переводы не заявляются проверенными носителями всех языков.
+Commands: `npm run check`, `npm run build`, `npm run test:e2e`, `npm run native:sync`, `node scripts/android-release.mjs`. Detailed results and environment notes are recorded in [VALIDATION.md](VALIDATION.md). New strings were added to all 15 dictionaries; translations are not claimed to be proofread by native speakers.

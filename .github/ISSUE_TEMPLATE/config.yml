@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Сайт и веб-плеер
+  - name: Website & Web Player
     url: https://pole-music.vercel.app/
-    about: Описание возможностей, демо-коллекция и запуск в браузере
-  - name: Известные ограничения (FEATURE-PARITY.md)
+    about: Feature overview, interactive demo collection, and browser playback
+  - name: Scope & limitations (FEATURE-PARITY.md)
     url: https://github.com/amurapan/scpole/blob/main/FEATURE-PARITY.md
-    about: Что реализовано в Поле и что сознательно не входит в проект
-  - name: Готовые сборки (Releases)
+    about: What Pole implements and what is intentionally out of scope
+  - name: Downloads (Releases)
     url: https://github.com/amurapan/scpole/releases/latest
-    about: Скачать APK для Android и архивы для Linux / Windows
+    about: Download Android APK and Linux / Windows builds

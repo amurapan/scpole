@@ -1,12 +1,12 @@
-# Публикация сайта Поля
+# Website Deployment
 
 Production: https://pole-music.vercel.app/
 
-Веб-плеер: https://pole-music.vercel.app/app/
+Web player: https://pole-music.vercel.app/app/
 
-Проект Vercel: `meitantei/pole-music`. Опубликован 13 декабря 2026 года.
+Vercel project: `meitantei/pole-music`. Deployed on December 13, 2026.
 
-## Повторная публикация
+## Redeploying
 
 ```sh
 npm ci
@@ -15,12 +15,12 @@ vercel link --project pole-music --scope meitantei --yes
 vercel deploy --prebuilt --prod --yes --scope meitantei --project pole-music
 ```
 
-`build:site` создаёт отдельную сборку в `.vercel/site-build` и результат Build Output API в `.vercel/output`. В публикацию входят только готовые HTML, JS, CSS, шрифты, значки и лицензии. Основной `dist` для Android/Electron остаётся без изменений. Рабочие данные, ключи подписи, переменные окружения и исходный сервер не публикуются.
+`build:site` creates a separate build in `.vercel/site-build` and a Build Output API bundle in `.vercel/output`. Only compiled HTML, JS, CSS, fonts, icons, and license files are published. The main `dist` output for Android/Electron stays untouched. Runtime data, signing keys, environment variables, and the backend server are never uploaded.
 
-Сайт находится в `/`, плеер — в `/app/`; его service worker и установленная PWA ограничены `/app/`. Ссылки скачивания используют последний опубликованный GitHub Release. Публикация сайта не публикует новый релиз приложения в GitHub.
+The landing site is served at `/` and the player at `/app/`; its service worker and installed PWA scope are limited to `/app/`. Download buttons point to the latest published GitHub Release. Deploying the website does not publish a new GitHub Release.
 
-Vercel размещает статический сайт и браузерный интерфейс. Сервер Поля с музыкальными обработчиками, комнатами и секретами интеграций отдельно не развёрнут; веб-плеер подключается к настроенному пользователем серверу. Локальный импорт и воспроизведение работают в браузере.
+Vercel hosts only the static site and browser UI. The Pole backend (extractors, rooms, and integration secrets) is not deployed there; the web player connects to a server configured by the user. Local file import and playback work directly in the browser.
 
-## Проверка опубликованной версии
+## Live Verification
 
-Vercel сообщает `Ready`, environment `production`. Главная, `/app/`, manifest и service worker возвращают HTTP 200. В настоящем Chromium проверены настольная и мобильная разметка, мобильное меню, переход с сайта в плеер, импорт и воспроизведение WAV, а также перезагрузка веб-плеера без сети после установки service worker.
+Vercel reports `Ready` in `production`. `/`, `/app/`, the manifest, and the service worker return HTTP 200. Desktop and mobile layouts, the mobile menu, site-to-player handoff, WAV import/playback, and offline reload after service worker installation were verified in Chromium.

@@ -1,35 +1,35 @@
-name: Предложить идею
-description: Предложить новую функцию или улучшение интерфейса
-title: "[Идея] "
+name: Feature request
+description: Suggest a new feature or interface improvement
+title: "[Feature] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: summary
     attributes:
-      label: Что хочется добавить или улучшить?
-      description: Опишите идею и сценарий использования
+      label: What would you like to add or improve?
+      description: Describe the idea and how you would use it
     validations:
       required: true
 
   - type: dropdown
     id: area
     attributes:
-      label: Раздел
+      label: Area
       multiple: true
       options:
-        - Плеер и очередь
-        - Звук, эквалайзер и эффекты
-        - Тексты (LRCLIB / LRC)
-        - Поиск и источники
-        - Библиотека и плейлисты
-        - Оформление и языки
-        - Комнаты и чат
-        - Синхронизация и интеграции
+        - Player & queue
+        - Audio, equalizer & effects
+        - Lyrics (LRCLIB / LRC)
+        - Search & sources
+        - Library & playlists
+        - Appearance & languages
+        - Listening rooms & chat
+        - Sync & integrations
         - Android / Desktop / Web
-        - Сайт / документация
+        - Website / documentation
 
   - type: textarea
     id: details
     attributes:
-      label: Детали или примеры
-      description: Скриншоты, ссылки на референсы или ограничения, которые стоит учесть
+      label: Details or examples
+      description: Screenshots, references, or constraints worth keeping in mind
